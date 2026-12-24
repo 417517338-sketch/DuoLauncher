@@ -25,6 +25,8 @@
         tools:targetApi="33">
         <property android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED" android:value="true" />
         <property android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_ALLOW_SYSTEM_OVERRIDE" android:value="false" />
+        <!-- 大屏受限缩放时按信箱方式显示，而不是把桌面挤成不可用宽度。 -->
+        <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true" />
         <activity android:name=".DiscoverActivity" android:exported="false"
             android:theme="@style/Theme.Duo.Discover"
             android:taskAffinity="com.mycompany.iduo.discover" android:excludeFromRecents="true"

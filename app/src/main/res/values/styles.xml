@@ -6,6 +6,10 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#567587</item>
         <item name="android:colorAccent">#30596D</item>
+        <!-- 全面屏：内容画到导航栏与摄像头挖孔下面，窗口自己画系统栏背景。 -->
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowTranslucentNavigation">true</item>
     </style>
     <style name="Theme.Duo.Discover" parent="Theme.Duo">
         <item name="android:windowDisablePreview">true</item>

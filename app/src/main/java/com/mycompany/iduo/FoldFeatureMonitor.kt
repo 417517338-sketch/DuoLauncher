@@ -24,6 +24,7 @@ class FoldFeatureMonitor(private val activity: ComponentActivity) : DefaultLifec
     private val mutable = MutableStateFlow(FoldSnapshot())
     val state = mutable.asStateFlow()
     private var job: Job? = null
+    private var maxWidthDp = 0f
 
     override fun onStart(owner: LifecycleOwner) {
         // 窗口尺寸先同步取一次，避免首次布局用不到真实宽度。
@@ -48,8 +49,15 @@ class FoldFeatureMonitor(private val activity: ComponentActivity) : DefaultLifec
         val bounds = runCatching { activity.windowManager.currentWindowMetrics.bounds }.getOrNull() ?: return
         val density = activity.resources.displayMetrics.density
         if (density <= 0f) return
+        val widthDp = bounds.width() / density
+        val heightDp = bounds.height() / density
+        if (widthDp > maxWidthDp) maxWidthDp = widthDp
+        // androidx.window 不给折叠角度，这里用「窗口宽度相对历史最大宽度的收缩比」近似折叠进度：
+        // 展开时收缩比为 0，合拢过程中窗口变窄，比值上升，桌面据此做玻璃过渡。
+        val target = if (maxWidthDp > 0f) ((maxWidthDp - widthDp) / maxWidthDp).coerceIn(0f, 1f) else 0f
         mutable.update {
-            it.copy(windowWidthDp = bounds.width() / density, windowHeightDp = bounds.height() / density)
+            it.copy(windowWidthDp = widthDp, windowHeightDp = heightDp,
+                maxWindowWidthDp = maxWidthDp, foldAmountTarget = target)
         }
     }
 }

@@ -37,9 +37,52 @@ Duo Launcher 二次开发版（iDuo）· 修改声明 / NOTICE
    - 新增 `LauncherState.discoverEnabled`，默认值为 `false`：默认不占用首页位置、不显示发现页入口，
      `DiscoverActivity` 与 `LiveDiscoverActivity` 在关闭状态下直接结束。
    - 设置面板新增开关，用户可自行开启该功能。
-4. **本轮未做的事**
-   - 未进行 iPhone Duo 风格桌面的 UI 改造（两页并排、Today View 左列、状态簇圆形化、铰链感知等），
-     这些属于后续里程碑。
+4. **桌面形态改造（feature/base-setup 后续里程碑，已在本分支逐步落地）**
+   - 折叠形态判定拆成显示层（是否内屏）与布局层（朝向 + 宽度决定一页还是双页）。
+   - 撤掉右侧竖向状态导轨，右上角改圆形状态簇：电量外环 + 每张卡一排蜂窝信号点 + 中心 Wi-Fi/制式。
+   - 「全部应用」改为负一页（逻辑页 -1）：顶部 Spotlight 搜索 + Today View 概览卡片 + 应用图标网格。
+   - 小组件加入模式改为 iOS 式：拉起系统小组件选择器，选中后直接落到当前页空位。
+   - 全面屏观感：隐藏系统导航栏，系统强制保留时退回自绘手势条。
+   - 动效参数集中到统一 motion token，并预留 AGSL 着色器目录。
+
+五、参考与移植来源（MiDuo v1.0.2，MIT）
+----------------------------------------
+本轮实现 iPhone Duo 风格桌面时，参考并移植了下列来自 **MiDuo v1.0.2**
+（GitHub：https://github.com/jimdeng1221-prog/MiDuo ，MIT License，仓库内自带上游
+Duo Launcher 版权声明）的代码。MiDuo 本身即基于上游 Duo Launcher 二次开发，因此以下每段
+同时携带上游 Duo Launcher 的署名。已核实 MiDuo 全仓与 APK 内**均无 AGPL/GPL 代码**，
+本轮未引入任何 AGPL/GPL 内容。
+
+| 本仓库文件 | 移植自（MiDuo v1.0.2） | 许可 | 本仓库的改动 |
+| --- | --- | --- | --- |
+| `app/src/main/java/com/mycompany/iduo/StatusCluster.kt` | `app/src/main/java/com/jake/duolauncher/StatusRail.kt:88-148`（`status-connectivity-ring` 圆环整块：150°/240° 白弧 + 底部点阵 + 中心制式 + 圈外电量） | MIT | 由竖向导轨改为右上角圆簇；保留 MiDuo 原样画法，只加两处用户明确要求的差异：充电时电量弧转绿并保留沿弧流动的粒子；底部点阵支持双卡（外圈=卡 1、内圈=卡 2） |
+| `app/src/main/java/com/mycompany/iduo/StatusSignalMapping.kt` | `StatusRail.kt:153-157`（`signalAlpha`）与 `StatusSignalMapping.kt`（`cellularSignalVisual` 等） | MIT | 私有函数改为 `internal` 复用 |
+| `app/src/main/java/com/mycompany/iduo/GlassProjectionMath.kt` | `GlassProjectionMath.kt:1-90`（源自 spideytznn/GlassProjection rev 18489f3，MIT） | MIT | 仅改包名与出处注释 |
+| `app/src/main/java/com/mycompany/iduo/GlassProjectionRenderer.kt` | `GlassProjectionRenderer.kt:1-263`（4 个内联 AGSL + RenderNode 7 级高斯金字塔） | MIT | 仅改包名、RenderNode 名前缀 |
+| `app/src/test/java/com/mycompany/iduo/GlassProjectionMathTest.kt` | `app/src/test/java/com/jake/duolauncher/GlassProjectionMathTest.kt` | MIT | 改包名 |
+
+另有两处**行为一致但非本轮逐字复制**：本仓库上游 Duo Launcher 早已有同样实现，MiDuo 只是沿用——
+`MainActivity.makeDefault()`（ACTION_HOME_SETTINGS → RoleManager → ACTION_MANAGE_DEFAULT_APPS_SETTINGS
+引导链）与 `MainActivity.enableEdgeToEdge(...)`、`Theme.Duo` 的系统栏属性。
+
+许可原文随应用打包：`app/src/main/assets/licenses/MIT-DuoLauncher.txt`（上游 Duo Launcher）、
+`app/src/main/assets/licenses/GlassProjection-MIT.txt`（GlassProjection）、`Apache-2.0.txt`。
+
+六、第三方依赖与系统图标的口径
+----------------------------------------
+
+**Haze（毛玻璃，Apache-2.0）**：`dev.chrisbanes.haze:haze:1.6.10`，版本锁死不升 2.x
+（2.x 改了包名与 API）。用途仅限壁纸层采样与高斯模糊；铰链透视仍由本仓库自写的 AGSL 负责。
+许可全文随包分发：`app/src/main/assets/licenses/Haze-Apache-2.0.txt`。
+
+**系统状态栏图标（运行时取用，不进仓库）**：本轮已实测 HyperOS 上
+`createPackageContext("com.android.systemui")` 可用，能解析到 `stat_sys_signal_0..4`、
+`ic_5g_mobiledata`、`ic_5g_plus_mobiledata`、`ic_activity_up/down`。
+这些图标是小米 / HyperOS 的专有素材，**本仓库不保存、不拷贝、不分发任何从设备抽出的图像资源**，
+只在用户自己的设备上运行时引用，因此不构成再分发，也不需要小米授权；
+仓库内也没有引入任何 AOSP 矢量素材副本。
+按用户最新决定，该套系统图标**暂未接入状态簇**（本轮状态簇以「和 MiDuo 一模一样」为准），
+相关解析代码保留在 `app/src/main/java/com/mycompany/iduo/SystemStatusIcons.kt`，待形态确认后再接。
 
 三、商标与关联声明
 ------------------

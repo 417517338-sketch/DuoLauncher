@@ -399,6 +399,12 @@
     <string name="library_drawer_grid">全部应用网格</string>
     <string name="status_dual_sim">双卡</string>
     <string name="status_sim_signal">第 %1$d 张卡信号 %2$d 格</string>
+    <string name="status_no_sim">无卡</string>
+    <string name="status_battery_percent_short">%1$d%%</string>
+    <string name="status_charge_watts">%1$d W</string>
+    <string name="status_charge_fast">快充</string>
+    <string name="status_wifi_speed">%1$d 兆/秒</string>
+    <string name="today_card_clock_desc">今天的日期与时间</string>
     <string name="network_mode_5g_plus">5G+</string>
     <string name="network_mode_5g">5G</string>
     <string name="network_mode_4g">4G</string>

@@ -85,11 +85,13 @@ internal fun Modifier.onePageGestures(
     canStartDownwardSwipe: (Offset) -> Boolean = { true },
     onDownwardSwipe: ((ShadePanel) -> Unit)? = null,
     onLeadingOverscroll: (() -> Unit)? = null,
+    childOwnsHorizontalDragAt: (Offset) -> Boolean = { false },
 ) : Modifier {
     val currentEnabled by rememberUpdatedState(enabled)
     val currentCanStartDownwardSwipe by rememberUpdatedState(canStartDownwardSwipe)
     val currentDownwardSwipe by rememberUpdatedState(onDownwardSwipe)
     val currentLeadingOverscroll by rememberUpdatedState(onLeadingOverscroll)
+    val currentChildOwnsHorizontalDragAt by rememberUpdatedState(childOwnsHorizontalDragAt)
     return nestedScroll(limits).pointerInput(pager, limits, motion) {
         coroutineScope {
             var motionJob: Job? = null
@@ -147,6 +149,13 @@ internal fun Modifier.onePageGestures(
                                         change.consume()
                                         currentDownwardSwipe?.invoke(shadePanelForStart(down.position.x, size.width.toFloat()))
                                     }
+                                    break
+                                }
+                                if (currentChildOwnsHorizontalDragAt(down.position)) {
+                                    // 这一块区域里自带横向滚动容器（例如全部应用网格自己的分页器）。
+                                    // 桌面自己驱动分页的手势跑在 Initial 阶段，会先于子容器拿到事件；
+                                    // 这里主动退出，把整段横滑让给子容器，桌面分页不参与。
+                                    cancelReason = "child_horizontal"
                                     break
                                 }
                                 motionJob?.cancel()

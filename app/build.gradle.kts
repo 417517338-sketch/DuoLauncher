@@ -85,6 +85,10 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // 毛玻璃层：Haze 1.6.10（Apache-2.0，纯 Kotlin，无 native）。
+    // 版本锁死 1.6.10 —— 它是适配 Kotlin 2.1 / Compose 1.8 的最后一条 1.x 线；
+    // 2.x 改包名与 API，不能直接升。release APK 实测增量约 0.88 MiB，在 1.5 MiB 预算内。
+    implementation("dev.chrisbanes.haze:haze:1.6.10")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.06.01"))

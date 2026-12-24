@@ -22,6 +22,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.LocalIndication
@@ -163,6 +169,8 @@ fun LauncherScreen(
     var resizeAppPitch by remember { mutableFloatStateOf(1f) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var appMoveMenu by rememberSaveable { mutableStateOf(false) }
+    /** 全部应用网格自身带横向分页器，这里记住它的位置，桌面手势要把横滑让给它。 */
+    var appGridBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var customizationPage by rememberSaveable { mutableStateOf(CustomizationPage.OVERVIEW) }
     LaunchedEffect(selectedId) { if (selectedId == null) appMoveMenu = false }
     LaunchedEffect(sheet) { if (sheet.isEmpty()) customizationPage = CustomizationPage.OVERVIEW }
@@ -393,7 +401,10 @@ fun LauncherScreen(
             }
         },
         onFinish = { cancelled -> finishDrag(cancelled) })) {
-        DuneWallpaper()
+        // Haze：壁纸层作为采样源，桌面内容层在折叠时对壁纸做高斯模糊，
+        // 模糊半径跟随折叠进度，摊平时为 0（等于没开）。
+        val hazeState = rememberHazeState()
+        DuneWallpaper(Modifier.hazeSource(hazeState))
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             // 两层判定：显示层来自折叠特征，布局层来自朝向 + 可用宽度。
             val posture = remember(foldFeature, maxWidth.value, maxHeight.value) {
@@ -401,6 +412,12 @@ fun LauncherScreen(
             }
             // 双页并排是宽布局档位，不再用 650dp 直接当折叠态判据。
             val wide = posture.layout == HomeLayoutMode.DUAL_PAGE
+            // 开合玻璃过渡：折叠进度由 androidx.window 的窗口宽度收缩比近似，展开时为 0。
+            val foldAmount by animateFloatAsState(
+                targetValue = foldFeature.foldAmountTarget.coerceIn(0f, 1f),
+                animationSpec = tween(220),
+                label = "fold-amount")
+            val hazeBlur = (foldAmount * 14f).dp
             val preset = if (wide) state.expanded else state.compact
             val density = LocalDensity.current
             val inLibrary = pager.currentPage == -1
@@ -483,10 +500,33 @@ fun LauncherScreen(
                 launcherActivity.backups.preview == null && !launcherActivity.backups.pickerPending &&
                 !launcherActivity.backgrounds.pickerPending && widgets.setupStatus == null &&
                 widgets.reconfigureWidgetId == null
-            Box(Modifier.fillMaxSize().onGloballyPositioned {
-                gestureOriginInRoot = it.boundsInRoot().topLeft
-                gestureOriginInWindow = it.boundsInWindow().topLeft
-            }.onePageGestures(
+            Box(Modifier.fillMaxSize()
+                // 折叠时让壁纸层起毛玻璃：Haze 只做壁纸采样与模糊，
+                // 铰链透视仍由自写 AGSL 负责，两条路线不冲突。
+                .then(if (foldAmount > .01f) Modifier.hazeEffect(hazeState) {
+                    style = HazeStyle(
+                        backgroundColor = Color.Unspecified,
+                        tints = emptyList(),
+                        blurRadius = hazeBlur,
+                        noiseFactor = 0f,
+                        fallbackTint = HazeTint.Unspecified,
+                    )
+                } else Modifier)
+                // 开合玻璃过渡：折叠时把桌面内容按铰链方向做透视 + 高斯模糊。
+                // 渲染器移植自 MiDuo 的 GlassProjectionRenderer（MIT），角度层用 androidx.window 的宽度收缩比。
+                // API 31/32 走 Modifier.foldTransition 的 graphicsLayer 兜底分支。
+                .then(Modifier.foldTransition(
+                    foldAmount = { foldAmount },
+                    inner = posture.innerDisplay,
+                    blur = true,
+                    corners = remember(with(density) { 32.dp.toPx() }) {
+                        floatArrayOf(with(density) { 32.dp.toPx() }, with(density) { 32.dp.toPx() },
+                            with(density) { 32.dp.toPx() }, with(density) { 32.dp.toPx() })
+                    }))
+                .onGloballyPositioned {
+                    gestureOriginInRoot = it.boundsInRoot().topLeft
+                    gestureOriginInWindow = it.boundsInWindow().topLeft
+                }.onePageGestures(
                 nativePager,
                 pageGestures,
                 motion = workspaceMotion,
@@ -506,6 +546,10 @@ fun LauncherScreen(
                 },
                 onDownwardSwipe = launcherActivity::openSystemShade,
                 onLeadingOverscroll = if (state.discoverEnabled) onDiscover else null,
+                // 全部应用网格自带横向分页器，落在它上面的横滑交给网格自己翻页。
+                childOwnsHorizontalDragAt = { point ->
+                    appGridBounds?.contains(point + gestureOriginInWindow) == true
+                },
             )) {
             val pagerModifier = Modifier.fillMaxHeight().width(pagerWidth)
                 .drawWithContent {
@@ -536,6 +580,8 @@ fun LauncherScreen(
                         onFolder = { openFolderId = it },
                         onEmptyWidget = { emptyCellIndex = it },
                         editing = editingDesktop, onEditMode = { editingDesktop = true },
+                        onAppGridBounds = { appGridBounds = it },
+                        deviceStatus = deviceStatus,
                         onRefresh = model::refresh,
                     )
                 }
@@ -552,9 +598,11 @@ fun LauncherScreen(
                     if (page < 0) {
                         AppLibrary(state, libraryQuery, { libraryQuery = it }, onLaunch, model::setPinned,
                             onActions = { selectedId = it.id },
-                            modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = bottomSpace).testTag("negative-page"),
+                            modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = 0.dp).testTag("negative-page"),
                             drag = drag, page = -1, onLaunchFrom = onLaunchFrom, onTurnOnWork = { model.turnOnWork(it) },
-                            layout = LibraryLayout.SPOTLIGHT)
+                            layout = LibraryLayout.SPOTLIGHT,
+                            todayStatus = deviceStatus,
+                            onGridBounds = { appGridBounds = it })
                     } else {
                         Row(Modifier.fillMaxSize().testTag("home-surface")) {
                             HomePagePane(page, state, previewLayout.slots, previewLayout.leadingSlots, previewLayout.widgetPlacements, appsById, geometry, contentHeight,
@@ -1239,6 +1287,8 @@ private fun ExpandedWorkspace(
     onRefresh: () -> Unit,
     editing: Boolean = false,
     onEditMode: () -> Unit = {},
+    onAppGridBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    deviceStatus: DeviceStatus = DeviceStatus(),
 ) {
     val density = LocalDensity.current
     val viewportWidth = motion.pageWidth
@@ -1287,10 +1337,12 @@ private fun ExpandedWorkspace(
                     .testTag("expanded-negative-page")) {
                     AppLibrary(state, libraryQuery, onLibraryQuery, onLaunch, onPinned,
                         onActions = onActions,
-                        modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = bottomSpace)
+                        modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = 0.dp)
                             .testTag("negative-page"),
                         drag = drag, page = -1, onLaunchFrom = onLaunchFrom, onTurnOnWork = onTurnOnWork,
-                        layout = LibraryLayout.SPOTLIGHT)
+                        layout = LibraryLayout.SPOTLIGHT,
+                        todayStatus = deviceStatus,
+                        onGridBounds = onAppGridBounds)
                 }
             }
         }

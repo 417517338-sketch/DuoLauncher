@@ -56,6 +56,8 @@ internal fun AppLibrary(
     onLaunchFrom: (AppEntry, android.graphics.Rect?) -> Unit = { app, _ -> onLaunch(app) },
     onTurnOnWork: (Long) -> Unit = {},
     layout: LibraryLayout = LibraryLayout.LIST,
+    onGridBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    todayStatus: DeviceStatus? = null,
 ) {
     val glass = !editing
     val palette = LocalDuoPalette.current
@@ -97,6 +99,8 @@ internal fun AppLibrary(
             }
             if (layout == LibraryLayout.SPOTLIGHT) {
                 SpotlightSearchField(query, onQuery, ink, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp))
+                // 负一屏结构：搜索栏固定在顶部，下面先是今天的概览卡片，再往下是应用入口。
+                todayStatus?.let { TodayViewRow(it, Modifier.fillMaxWidth()) }
             } else {
                 OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag(if (editing) "pin-search" else "library-search"),
                     placeholder = { Text(stringResource(R.string.library_search_apps)) }, singleLine = true, shape = RoundedCornerShape(16.dp),
@@ -113,7 +117,7 @@ internal fun AppLibrary(
             }
             if (layout == LibraryLayout.GRID || layout == LibraryLayout.SPOTLIGHT) {
                 AppDrawerGrid(apps = visibleApps, drag = drag, page = page, ink = ink,
-                    onLaunchFrom = onLaunchFrom, onActions = onActions,
+                    onLaunchFrom = onLaunchFrom, onActions = onActions, onBounds = onGridBounds,
                     modifier = Modifier.weight(1f).testTag(if (layout == LibraryLayout.SPOTLIGHT) "app-library-page-grid" else "app-drawer-grid"))
             } else {
             LazyColumn(Modifier.weight(1f).testTag("all-apps-list"), state = listState,
@@ -180,12 +184,17 @@ private fun AppDrawerGrid(
     ink: androidx.compose.ui.graphics.Color,
     onLaunchFrom: (AppEntry, android.graphics.Rect?) -> Unit,
     onActions: (AppEntry) -> Unit,
+    onBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val ordered = remember(apps) { alphabeticalOrder(apps) { it.label } }
     val pages = remember(ordered) { gridPages(ordered) }
+    LaunchedEffect(apps.size, pages.size) {
+        android.util.Log.i("DuoAppGrid", "apps=${apps.size} pages=${pages.size} perPage=${DuoGrid.CELLS}")
+    }
     val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
-    HorizontalPager(state = pagerState, modifier = modifier, userScrollEnabled = pages.size > 1,
+    HorizontalPager(state = pagerState, modifier = modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) },
+        userScrollEnabled = pages.size > 1,
         key = { it }) { pageIndex ->
         val pageApps = pages.getOrElse(pageIndex) { emptyList() }
         BoxWithConstraints(Modifier.fillMaxSize()) {

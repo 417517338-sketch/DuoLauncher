@@ -32,3 +32,10 @@ internal fun cellularSignalVisual(level: Int?, airplane: Boolean): CellularSigna
     level == null -> CellularSignalVisual.Unavailable
     else -> CellularSignalVisual.Available((level.coerceIn(0, 4) * 5 + 3) / 4)
 }
+
+/** 明暗强度转成绘制用透明度。移植自 MiDuo v1.0.2 StatusRail.kt 的同名私有函数（MIT）。 */
+internal fun signalAlpha(emphasis: SignalElementEmphasis): Float = when (emphasis) {
+    SignalElementEmphasis.DIM -> .3f
+    SignalElementEmphasis.NEUTRAL -> .62f
+    SignalElementEmphasis.LIT -> 1f
+}

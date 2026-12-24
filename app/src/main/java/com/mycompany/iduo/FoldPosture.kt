@@ -150,6 +150,15 @@ data class FoldSnapshot(
     val feature: FoldFeatureState = FoldFeatureState.NONE,
     val windowWidthDp: Float = 0f,
     val windowHeightDp: Float = 0f,
+    /** 历史最大窗口宽度（dp），用来算折叠进度。 */
+    val maxWindowWidthDp: Float = 0f,
+    /**
+     * 折叠进度目标值（0..1）。
+     *
+     * androidx.window 不提供折叠角度，这里用窗口宽度的收缩比近似：
+     * 展开时为 0，合拢时上升。桌面据此驱动玻璃过渡。
+     */
+    val foldAmountTarget: Float = 0f,
 )
 
 /** 折叠形态的判定结果。 */

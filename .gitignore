@@ -30,3 +30,6 @@ docs/images/*
 *.p12
 *.pem
 *.key
+
+# 并行任务的独立工作树，不进本仓库
+.worktrees/
