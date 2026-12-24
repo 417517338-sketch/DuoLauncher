@@ -151,6 +151,8 @@ fun LauncherScreen(
     var widgetPlacementMessage by remember { mutableStateOf<String?>(null) }
     var emptyCellIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var resizeSlot by remember { mutableStateOf<Int?>(null) }
+    /** 桌面编辑态：长按空白进入，顶部出现「添加 / 完成」。 */
+    var editingDesktop by remember { mutableStateOf(false) }
     var resizeWidth by rememberSaveable { mutableIntStateOf(1) }
     var resizeHeight by rememberSaveable { mutableIntStateOf(1) }
     var resizeConstraints by remember { mutableStateOf<WidgetSpanConstraints?>(null) }
@@ -407,6 +409,25 @@ fun LauncherScreen(
                 labelHeight = with(density) { 14.sp.toDp().value } + 6f, inLibrary = inLibrary,
                 homeBottomSpace = if (isDefaultHome) 44f else 88f,
                 layout = posture.layout)
+            // iOS 式加入流程：系统小组件选择器 → 选中后直接落到当前页空位。
+            val launchSystemWidgetPicker: (Int?) -> Unit = { exactIndex ->
+                val topPitch = (geometry.widgetHeight + 18f) / 2f
+                val pickerSizing = WidgetGridSizing(GRID_COLUMNS, GRID_ROWS,
+                    geometry.gridWidth / GRID_COLUMNS, minOf(topPitch, geometry.rowHeight),
+                    maxOf(topPitch, geometry.rowHeight), 10f, 18f,
+                    topRowHeightDp = topPitch, appRowHeightDp = geometry.rowHeight)
+                val page = if (exactIndex != null) homeCellPage(exactIndex)
+                    else pager.currentPage.coerceIn(0, (homePages - 1).coerceAtLeast(0))
+                val slot = model.nextWidgetSlot()
+                widgets.launchSystemPicker(pickerSizing) { provider ->
+                    val constraints = widgets.sizing(provider, pickerSizing)
+                    val span = constraints?.takeIf { it.minimumFitsGrid }?.preferred ?: WidgetSpan(2, 2)
+                    val candidates = if (exactIndex != null) sequenceOf(exactIndex)
+                        else (0 until HOME_CELLS).asSequence().map { homeCellIndex(page, it) }
+                    candidates.mapNotNull { widgetCandidate(state.layout, slot, it, span.width, span.height) }
+                        .firstOrNull()
+                }
+            }
             LaunchedEffect(posture) {
                 Log.i(FOLD_POSTURE_TAG, "posture=${posture.posture} display=${posture.display} " +
                     "layout=${posture.layout} widthDp=${posture.widthDp} heightDp=${posture.heightDp} " +
@@ -513,6 +534,7 @@ fun LauncherScreen(
                         onActions = { selectedId = it.id }, onWidget = { widgetSlot = it; sheet = "widgetActions" },
                         onFolder = { openFolderId = it },
                         onEmptyWidget = { emptyCellIndex = it },
+                        editing = editingDesktop, onEditMode = { editingDesktop = true },
                         onRefresh = model::refresh,
                     )
                 }
@@ -540,6 +562,7 @@ fun LauncherScreen(
                                 onWidget = { widgetSlot = it; sheet = "widgetActions" },
                                 onFolder = { openFolderId = it },
                                 onEmptyWidget = { emptyCellIndex = it },
+                        editing = editingDesktop, onEditMode = { editingDesktop = true },
                                 onRefresh = model::refresh)
                         }
                     }
@@ -551,6 +574,17 @@ fun LauncherScreen(
                         // 圆形状态簇固定在右上角，只给内容让出它自己占的高度。
                         statusHeight = with(density) { it.height.toDp().value }
                     })
+            if (editingDesktop) Row(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = geometry.contentTop.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { launchSystemWidgetPicker(null) }, Modifier.testTag("edit-add-widget")) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.screen_edit_add_widget))
+                }
+                FilledTonalButton(onClick = { editingDesktop = false }, Modifier.testTag("edit-done")) {
+                    Text(stringResource(R.string.screen_edit_done))
+                }
+            }
             Surface(Modifier.align(Alignment.TopEnd).padding(end = 12.dp).offset(y = geometry.dockTop.dp)
                 .width(preset.dockWidth.dp).height(geometry.dockHeight.dp).graphicsLayer {
                     // Composite the stationary dock independently of the shared pager layer.
@@ -1079,7 +1113,7 @@ fun LauncherScreen(
         emptyCellIndex?.let { index ->
             ModalBottomSheet(onDismissRequest = { emptyCellIndex = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 EmptySpaceActionSheet(onWidgets = {
-                        widgetTargetIndex = index; widgetExactTarget = true; widgetSlot = model.nextWidgetSlot(); widgetPackage = null; widgetProfileSerial = null
+                        emptyCellIndex = null; launchSystemWidgetPicker(index)
                     }, onWallpaper = { emptyCellIndex = null; sheet = "settings:wallpaper" },
                     onCustomize = { emptyCellIndex = null; sheet = "settings" }, onClose = { emptyCellIndex = null })
             }
@@ -1199,6 +1233,8 @@ private fun ExpandedWorkspace(
     onFolder: (String) -> Unit,
     onEmptyWidget: (Int) -> Unit,
     onRefresh: () -> Unit,
+    editing: Boolean = false,
+    onEditMode: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val viewportWidth = motion.pageWidth
@@ -1267,6 +1303,7 @@ private fun ExpandedWorkspace(
                             onFolder = onFolder,
                             onEmptyWidget = onEmptyWidget,
                             onRefresh = onRefresh,
+                            editing = editing, onEditMode = onEditMode,
                         )
                     }
                 }
@@ -1297,6 +1334,8 @@ private fun HomePagePane(
     onWidget: (Int) -> Unit,
     onFolder: (String) -> Unit,
     onEmptyWidget: (Int) -> Unit = {},
+    editing: Boolean = false,
+    onEditMode: () -> Unit = {},
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1322,7 +1361,7 @@ private fun HomePagePane(
     }
     Box(modifier.testTag("home-page-$page")
         .localizedLongClickLabel(stringResource(R.string.screen_home_options)) {
-            if (!drag.active) onEmptyWidget(backgroundTarget)
+            if (!drag.active) onEditMode()
             !drag.active
         }
         .onGloballyPositioned { paneBounds = it.boundsInRoot() }
@@ -1331,7 +1370,7 @@ private fun HomePagePane(
         Box(Modifier.width(16.dp).fillMaxHeight().testTag("home-options-margin-$page")
             .pointerInput(backgroundTarget, drag.active) {
                 detectTapGestures(onLongPress = {
-                    if (!drag.active) onEmptyWidget(backgroundTarget)
+                    if (!drag.active) onEditMode()
                 })
             })
         Column(Modifier.offset(x = 16.dp).width(geometry.gridWidth.dp).fillMaxHeight()
@@ -1339,7 +1378,7 @@ private fun HomePagePane(
             SharedHomeGrid(page, state.homeSlots, state.leadingSlots, previewSlots, previewLeadingSlots, previewWidgetPlacements,
                 appsById, geometry, state.labels, widgets, drag, target,
                 folders = state.folders, onLaunch = onLaunch, onActions = onActions, onWidget = onWidget,
-                onFolder = onFolder, onEmptyWidget = onEmptyWidget)
+                onFolder = onFolder, onEmptyWidget = onEmptyWidget, editing = editing, onEditMode = onEditMode)
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
             if (state.error != null) Text(state.error, color = Color.White,
                 modifier = Modifier.clickable(onClick = onRefresh).padding(12.dp))
@@ -1377,6 +1416,8 @@ private fun SharedHomeGrid(
     onWidget: (Int) -> Unit,
     onFolder: (String) -> Unit,
     onEmptyWidget: (Int) -> Unit,
+    editing: Boolean = false,
+    onEditMode: () -> Unit = {},
 ) {
     val rowHeight = geometry.rowHeight
     val iconSize = geometry.iconSize
@@ -1425,8 +1466,11 @@ private fun SharedHomeGrid(
             Box(Modifier.offset(x = cellWidth * (localIndex % GRID_COLUMNS), y = rowTop(row).dp)
                 .width(cellWidth).height(cellHeight.dp).testTag("home-cell-$globalIndex")
                 .dropRegion(drag, cell, savedApp?.id ?: savedFolder?.id, page)
-                .combinedClickable(onClick = { savedFolder?.let { onFolder(it.id) } },
-                    onLongClick = { if (savedId == null && !drag.active) onEmptyWidget(globalIndex) })
+                .combinedClickable(onClick = {
+                        if (savedFolder != null) onFolder(savedFolder.id)
+                        else if (editing && savedId == null && !drag.active) onEmptyWidget(globalIndex)
+                    },
+                    onLongClick = { if (savedId == null && !drag.active) onEditMode() })
                 .background(if (highlighted) Glass.copy(alpha = .25f) else Color.Transparent, RoundedCornerShape(16.dp))
                 .border(if (highlighted) 2.dp else 0.dp,
                     if (highlighted) Color.White.copy(alpha = .8f) else Color.Transparent, RoundedCornerShape(16.dp)),

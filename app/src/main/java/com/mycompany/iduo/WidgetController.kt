@@ -21,6 +21,9 @@ import kotlinx.coroutines.launch
 
 enum class WidgetSetupStatus { BINDING, CONFIGURING }
 
+/** Android 12+ 的系统小组件选择器 action（SDK 里没有公开常量）。 */
+private const val ACTION_APPWIDGET_PICKER = "android.appwidget.action.APPWIDGET_PICKER"
+
 class WidgetController(
     private val activity: ComponentActivity,
     private val model: LauncherModel,
@@ -51,6 +54,12 @@ class WidgetController(
     private val reconfigureStore = activity.getSharedPreferences("widget_reconfigure_pending", 0)
     private val userManager = activity.getSystemService(UserManager::class.java)
     private var observingModel = false
+    /** 系统小组件选择器（新式 Android 12+ 与旧式回退共用一个入口）。 */
+    private val picker = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        onSystemPickerResult(result)
+    }
+    private var pendingPickerGrid: WidgetGridSizing? = null
+    private var pendingPickerResolve: ((AppWidgetProviderInfo) -> WidgetPlacement?)? = null
     private val bind = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val returnedId = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingId) ?: pendingId
         if (result.resultCode == Activity.RESULT_OK && returnedId == pendingId) configure() else {
@@ -215,6 +224,77 @@ class WidgetController(
 
     fun add(slot: Int, provider: AppWidgetProviderInfo) = add(model.placement(slot)
         ?: legacyPlacement(slot, EMPTY_WIDGET), provider)
+
+    /**
+     * 打开系统小组件选择器（iOS 式加入流程）。
+     *
+     * Android 12+ 用 ACTION_APPWIDGET_PICKER：宿主先分配 id，系统选择器负责绑定并回传该 id；
+     * 老系统只有 ACTION_APPWIDGET_PICK，只回传 provider，需要自己再走绑定流程。
+     * [resolve] 负责把选中的 provider 落到当前页的空位。
+     */
+    fun launchSystemPicker(grid: WidgetGridSizing?, resolve: (AppWidgetProviderInfo) -> WidgetPlacement?) {
+        if (reconfigureWidgetId != null) {
+            failureMessage = activity.getString(R.string.widget_finish_settings_first)
+            return
+        }
+        cancel()
+        failureMessage = null
+        pendingId = host.allocateAppWidgetId()
+        pendingPlacement = null
+        pendingOriginal = null
+        pendingProvider = null
+        pendingProfile = null
+        setupStatus = WidgetSetupStatus.BINDING
+        pendingOptions = null
+        pendingPickerGrid = grid
+        pendingPickerResolve = resolve
+        persistPending()
+        val modern = Intent(ACTION_APPWIDGET_PICKER)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingId)
+        val supported = runCatching { activity.packageManager.resolveActivity(modern, 0) != null }.getOrDefault(false)
+        try {
+            if (supported) picker.launch(modern) else picker.launch(Intent(AppWidgetManager.ACTION_APPWIDGET_PICK))
+        } catch (_: Exception) { fail() }
+    }
+
+    private fun onSystemPickerResult(result: androidx.activity.result.ActivityResult) {
+        val resolve = pendingPickerResolve
+        val grid = pendingPickerGrid
+        pendingPickerResolve = null
+        pendingPickerGrid = null
+        val data = result.data
+        if (result.resultCode != Activity.RESULT_OK || resolve == null) { cancel(); return }
+        val returnedId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1
+        val bound = returnedId >= 0 && returnedId == pendingId
+        val component = if (bound) manager.getAppWidgetInfo(pendingId)?.provider else data?.component
+        val provider = component?.let { picked ->
+            runCatching { manager.getInstalledProvidersForPackage(picked.packageName, Process.myUserHandle()) }
+                .getOrNull()?.firstOrNull { it.provider == picked }
+        }
+        if (provider == null) {
+            failureMessage = activity.getString(R.string.widget_add_failed)
+            cancel()
+            return
+        }
+        val placement = resolve(provider)
+        if (placement == null) {
+            failureMessage = noRoomMessage
+            cancel()
+            return
+        }
+        if (bound) {
+            // 新式选择器已经把小组件绑定到这个 id，直接进入配置与落位。
+            pendingPlacement = placement.copy(id = pendingId)
+            pendingProvider = provider.provider
+            pendingProfile = provider.profile
+            setupStatus = WidgetSetupStatus.BINDING
+            persistPending()
+            configure()
+        } else {
+            // 旧式选择器只回传 provider，绑定仍走既有流程。
+            add(placement, provider, grid)
+        }
+    }
 
     private fun configure() {
         if (pendingId < 0) return

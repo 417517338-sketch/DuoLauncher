@@ -410,6 +410,8 @@
     <string name="app_clone_badge">分身</string>
     <string name="app_clone_description">%1$s 的分身应用</string>
     <string name="library_negative_page_title">全部应用</string>
+    <string name="screen_edit_done">完成</string>
+    <string name="screen_edit_add_widget">添加小组件</string>
     <string name="library_spotlight_hint">搜索应用</string>
     <string name="custom_app_drawer_desc">在负一页用图标网格查看全部已安装应用</string>
 </resources>
