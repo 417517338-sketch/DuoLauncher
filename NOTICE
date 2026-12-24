@@ -1,0 +1,56 @@
+Duo Launcher 二次开发版（iDuo）· 修改声明 / NOTICE
+=================================================
+
+本仓库（GitHub：417517338-sketch/DuoLauncher，fork 自 jakesgoodapps/DuoLauncher）基于开源项目
+**Duo Launcher** 二次开发而来。
+
+上游项目：https://github.com/jakesgoodapps/DuoLauncher
+原作者：jakeweidman / Duo Launcher contributors
+许可：MIT License（原文见仓库根目录 LICENSE）
+
+一、许可与版权
+--------------
+- 上游项目以 MIT License 发布。原始版权声明 “Copyright (c) 2026 Duo Launcher contributors” 与 MIT
+  许可全文在仓库根目录的 LICENSE 文件中**完整保留、未作删改或替换**，并同时随应用打包在
+  `app/src/main/assets/licenses/MIT-DuoLauncher.txt` 中。
+- 本仓库的修改版本同样按 MIT License 发布。MIT 许可要求“在软件的所有副本或实质性部分中包含上述版权
+  声明和许可声明”，本项目在 LICENSE、NOTICE、README 与应用内授权文本中均已保留。
+- 原作者与上游贡献者的署名、版权归属不因本次二次开发而改变或被稀释。
+
+二、本次二次开发相对上游的改动（分支 feature/base-setup）
+----------------------------------------------------------
+1. **包名与应用标识改为自有命名空间**
+   - `applicationId` 与 `namespace` 由 `com.jake.duolauncher` 改为 `com.mycompany.iduo`（占位标识，
+     后续可一处替换）。
+   - 源码目录由 `app/src/<sourceSet>/java/com/jake/duolauncher/` 迁移到
+     `app/src/<sourceSet>/java/com/mycompany/iduo/`，所有 `package` / `import` 声明同步更新。
+   - `AndroidManifest.xml` 中的相对类名、Discover 的 `taskAffinity`（`com.mycompany.iduo.discover`）
+     以及资源中带包名路径的引用一并更新，构建产物内不再出现旧包名。
+2. **默认语言改为简体中文**
+   - 界面文案从源码内硬编码英文抽取为 Android 字符串资源：`res/values/strings.xml` 为简体中文
+     （默认资源），`res/values-en/strings.xml` 为英文。
+   - 新增 `res/xml/locales_config.xml` 并在清单中声明 `android:localeConfig`；`build.gradle.kts` 中以
+     `resourceConfigurations` 限定 `zh` / `en`，使 Android 13 及以上的应用语言选择器能够识别中文。
+   - 版权声明、许可声明与第三方组件声明同步提供中文与英文两套文案。
+3. **Google / Discover 功能保留代码但默认关闭**
+   - Discover（Google 信息流）相关的 Activity、绑定协议、手势与窗口嵌入代码全部保留，未删除。
+   - 新增 `LauncherState.discoverEnabled`，默认值为 `false`：默认不占用首页位置、不显示发现页入口，
+     `DiscoverActivity` 与 `LiveDiscoverActivity` 在关闭状态下直接结束。
+   - 设置面板新增开关，用户可自行开启该功能。
+4. **本轮未做的事**
+   - 未进行 iPhone Duo 风格桌面的 UI 改造（两页并排、Today View 左列、状态簇圆形化、铰链感知等），
+     这些属于后续里程碑。
+
+三、商标与关联声明
+------------------
+- 本项目与 **Apple Inc.** 无任何关联、隶属、授权、合作或背书关系，未使用 Apple 的商标、Logo 或产品素材。
+- “iPhone”“iOS”“iPhone Duo”“Apple”等名称与标识为 Apple Inc. 的商标；本项目仅作技术参考，
+  不声称与上述产品兼容、相似或由其授权开发。
+- “Google”“Google Discover”“Google Play”“Android”等名称为 Google LLC 的商标；本项目与 Google LLC
+  亦无隶属或背书关系。
+- 其他被提及的公司与产品名称均为各自权利人的商标。
+
+四、原始作者与来源
+------------------
+- Duo Launcher —— https://github.com/jakesgoodapps/DuoLauncher （MIT License）
+  原作者在 README、docs、CHANGELOG 与 LICENSE 中保留完整署名。

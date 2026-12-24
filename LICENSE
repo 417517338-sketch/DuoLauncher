@@ -19,3 +19,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Duo Launcher 二次开发版（iDuo）附加说明 / Modifications notice
+----------------------------------------------------------------
+
+以上为上游项目 Duo Launcher（https://github.com/jakesgoodapps/DuoLauncher，原作者 jakeweidman /
+Duo Launcher contributors）发布的 MIT License 原文，完整保留，未作删改或替换。
+
+本仓库版本基于上述上游项目修改后继续分发，主要改动为：应用包名与 applicationId 改为
+com.mycompany.iduo；默认界面语言改为简体中文（英文保留在 res/values-en）；Google / Discover 功能
+保留代码但默认关闭。完整改动清单见仓库根目录的 NOTICE 文件。
+
+依据 MIT License 的要求，上述版权声明与许可声明已随本软件的副本一并提供；原作者及上游贡献者的署名
+与版权归属不因本次修改而改变。
+
+本项目与 Apple Inc. 无任何关联、隶属、授权或背书关系。Apple、iPhone、iOS 等名称为各自权利人的商标。

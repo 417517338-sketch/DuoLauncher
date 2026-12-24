@@ -1,5 +1,18 @@
 # Duo Launcher
 
+> **二次开发说明（iDuo）**
+>
+> 本仓库是上游开源项目 [Duo Launcher](https://github.com/jakesgoodapps/DuoLauncher)（作者 jakeweidman /
+> Duo Launcher contributors，MIT License）的 fork，用于在小米 18 Fold 等折叠屏机型上做 iPhone Duo
+> 风格桌面的二次开发。
+>
+> - 上游采用 MIT License：原始版权声明与许可全文保留在 [LICENSE](LICENSE)，本次修改的完整清单见
+>   [NOTICE](NOTICE)。
+> - 本分支改动：包名改为 `com.mycompany.iduo`；默认界面语言改为**简体中文**（英文保留在
+>   `res/values-en`）；Google / Discover 功能**保留代码但默认关闭**（可在设置中开启）。
+> - iPhone Duo 风格桌面改造（两页并排、Today View 左列、状态簇圆形化、铰链感知）尚未开始，属于后续里程碑。
+> - 本项目与 Apple Inc. 无任何关联、隶属或背书关系；iPhone / iOS 等名称为 Apple Inc. 的商标。
+
 A native Android launcher built around a right-side dock and a home screen that makes room when you unfold your phone.
 
 **Experimental Fold beta · Android 12 or later.** The primary physical test device is a Galaxy Fold8 running Android 17. Emulator coverage supplements that device; it does not establish compatibility with every foldable. Google Discover depends on the installed Google app and device support for activity embedding. See the [tested environments and remaining checks](docs/public-release.md#beta-0150-beta01-validation).

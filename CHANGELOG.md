@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — 二次开发基线（iDuo，基于上游 0.15.0-beta01）
+
+- 包名与 `applicationId` 由 `com.jake.duolauncher` 改为 `com.mycompany.iduo`，源码目录与所有
+  `package` / `import` 声明同步迁移。
+- 默认界面语言改为简体中文：界面文案抽取为字符串资源，`res/values/strings.xml` 为中文默认资源、
+  `res/values-en/strings.xml` 为英文；新增 `res/xml/locales_config.xml` 并在清单声明 `android:localeConfig`，
+  `build.gradle.kts` 以 `resourceConfigurations` 限定 `zh` / `en`。
+- Google / Discover 功能保留代码但默认关闭：新增 `LauncherState.discoverEnabled`（默认 `false`），
+  设置面板提供开关。
+- 按 MIT License 要求保留原作者版权与许可声明，新增 [NOTICE](NOTICE) 说明本次修改内容，并声明与
+  Apple Inc. 无关联。
+
 ## 0.15.0-beta01
 
 First public-beta preparation release. Tested scope and APK checksums accompany the release package.

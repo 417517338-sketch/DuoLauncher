@@ -32,14 +32,16 @@ val releaseStoreFile = releaseSigningValues["DUO_RELEASE_STORE_FILE"]?.let { con
 }
 
 android {
-    namespace = "com.jake.duolauncher"
+    namespace = "com.mycompany.iduo"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.jake.duolauncher"
+        applicationId = "com.mycompany.iduo"
         minSdk = 31
         targetSdk = 36
         versionCode = 30
         versionName = "0.15.0-beta01"
+        // 默认资源为简体中文，英文保留在 values-en；系统语言选择器按 localeConfig 识别。
+        resourceConfigurations += listOf("zh", "en")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
