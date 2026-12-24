@@ -17,6 +17,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.viewModels
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,6 +40,8 @@ class MainActivity : ComponentActivity() {
     internal lateinit var backgrounds: LauncherBackgroundController
         private set
     private val homeRequests = mutableIntStateOf(0)
+    /** 系统强制保留导航栏时为真，桌面改画自绘手势条。 */
+    private val systemNavBarVisible = mutableStateOf(false)
     private val searchRequests = mutableIntStateOf(0)
     private val defaultHome = mutableStateOf(false)
     private val showFirstRun = mutableStateOf(false)
@@ -107,6 +110,7 @@ class MainActivity : ComponentActivity() {
                     onAppearanceDeviceLocation = ::useAppearanceLocation,
                     onAppearanceClear = { cancelAppearanceLocation(); appearance.clearLocation(systemDark()) },
                     showFirstRun = showFirstRun.value,
+                    systemNavBarVisible = systemNavBarVisible.value,
                     onFinishFirstRun = ::finishFirstRun,
                     onShadeSetup = ::showShadeSetup,
                     foldFeature = foldSnapshot)
@@ -129,6 +133,7 @@ class MainActivity : ComponentActivity() {
             timeReceiverRegistered = true
         }
         appearance.refresh(systemDark())
+        applyImmersive()
     }
     override fun onStop() {
         if (timeReceiverRegistered) { unregisterReceiver(timeReceiver); timeReceiverRegistered = false }
@@ -209,6 +214,23 @@ class MainActivity : ComponentActivity() {
         shadeSetupOwnsExternalUi = false
         LiveDiscover.setExternalResultPending(this, "main", "shade-service-setup", false)
     }
+    /**
+     * 全面屏观感：隐藏系统导航栏，HyperOS 若强制保留则退回自绘手势条。
+     */
+    private fun applyImmersive() {
+        @Suppress("DEPRECATION")
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+        window.decorView.post {
+            val visible = ViewCompat.getRootWindowInsets(window.decorView)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars()) == true
+            systemNavBarVisible.value = visible
+            android.util.Log.i(IMMERSIVE_TAG, "immersive=requested navBarVisible=$visible")
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) setStatusMode(model.state.value.verticalStatus)
@@ -403,6 +425,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val IMMERSIVE_TAG = "DuoImmersive"
         const val SHADE_DIALOG_VISIBLE = "duo.shade.dialog_visible"
         const val SHADE_SETTINGS_PENDING = "duo.shade.settings_pending"
     }

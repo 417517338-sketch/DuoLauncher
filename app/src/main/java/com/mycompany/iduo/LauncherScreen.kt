@@ -128,6 +128,7 @@ fun LauncherScreen(
     onUninstall: (AppEntry) -> Unit = {},
     isDefaultHome: Boolean, deviceStatus: DeviceStatus, onStatusMode: (Boolean) -> Unit, onWallpaperPreview: () -> Unit,
     onDiscover: () -> Unit = {}, searchRequests: Int = 0,
+    systemNavBarVisible: Boolean = false,
     onLaunchFrom: (AppEntry, android.graphics.Rect?) -> Unit = { app, _ -> onLaunch(app) },
     onGoogleSearch: (android.graphics.Rect?) -> Boolean = { false },
     appearance: AppearanceState = AppearanceState(),
@@ -574,6 +575,9 @@ fun LauncherScreen(
                         // 圆形状态簇固定在右上角，只给内容让出它自己占的高度。
                         statusHeight = with(density) { it.height.toDp().value }
                     })
+            if (systemNavBarVisible) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                .width(120.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
+                .background(Color.White.copy(alpha = .5f)).testTag("gesture-bar-fallback"))
             if (editingDesktop) Row(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = geometry.contentTop.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { launchSystemWidgetPicker(null) }, Modifier.testTag("edit-add-widget")) {
@@ -1660,7 +1664,8 @@ private fun FolderTile(folder: FolderEntry, apps: Map<String, AppEntry>, size: F
 private fun AppTile(app: AppEntry, size: Float, labels: Boolean, modifier: Modifier = Modifier, onClick: (android.graphics.Rect) -> Unit, onLongClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .92f else 1f, label = "app press")
+    val scale by animateFloatAsState(if (pressed) .92f else 1f, label = "app press",
+        animationSpec = DuoMotion.settle())
     val iconSize by animateDpAsState(size.dp, label = "icon size")
     val bounds = remember { android.graphics.Rect() }
     val label = appDisplayLabel(app)
