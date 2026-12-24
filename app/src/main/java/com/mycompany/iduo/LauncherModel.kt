@@ -35,6 +35,8 @@ data class AppEntry(
     val profileLabel: String = "Personal",
     val isWork: Boolean = false,
     val available: Boolean = true,
+    /** 分身（clone profile）里的同一个应用：与主应用并列，各自独立图标与启动目标。 */
+    val isClone: Boolean = false,
 ) {
     val packageName: String get() = component.packageName
 }
@@ -144,16 +146,19 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
                     val handles = launcherApps.profiles
                         .filter { profile ->
                             val serial = userManager.getSerialNumberForUser(profile)
-                            serial in associatedSerials && (serial == personalSerial || isSupportedWorkProfile(launcherApps, profile))
+                            serial in associatedSerials && (serial == personalSerial ||
+                                isSupportedWorkProfile(launcherApps, profile) || isCloneProfile(launcherApps, profile))
                         }
                         .distinctBy(userManager::getSerialNumberForUser)
                     val profiles = handles.map { profile ->
                         val serial = userManager.getSerialNumberForUser(profile)
                         val isPersonal = serial == personalSerial
+                        val clone = !isPersonal && isCloneProfile(launcherApps, profile)
                         val quiet = !isPersonal && runCatching { userManager.isQuietModeEnabled(profile) }.getOrDefault(false)
                         val unlocked = runCatching { userManager.isUserUnlocked(profile) }.getOrDefault(isPersonal)
-                        AppProfile(serial, if (isPersonal) "Personal" else "Work", isPersonal, !isPersonal,
-                            quiet, unlocked, !quiet && unlocked)
+                        AppProfile(serial, if (isPersonal) "Personal" else if (clone) "Clone" else "Work",
+                            isPersonal, !isPersonal && !clone,
+                            quiet, unlocked, !quiet && unlocked, isClone = clone)
                     }
                     val cachedBeforeProfiles = loadCachedApps().filterNot { entry -> entry.userSerial to entry.packageName in removed }
                     val removedProfileSerials = removedAssociatedProfileSerials(
@@ -171,9 +176,10 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
                             val id = profileAppId(component.flattenToString(), serial, personalSerial)
                             val label = info.label.toString()
                             iconCache[id]?.takeIf { it.label == label && it.available } ?: run {
+                                // 分身图标自带 clone 角标，桌面与负一页都靠它区分主应用与分身。
                                 val icon = runCatching { info.getBadgedIcon(0) }.getOrElse { application.packageManager.defaultActivityIcon }
                                 AppEntry(id, label, launcherIcon(icon), component, profile, serial, descriptor.label,
-                                    descriptor.isWork, available = true).also { iconCache[id] = it }
+                                    descriptor.isWork, available = true, isClone = descriptor.isClone).also { iconCache[id] = it }
                             }
                         }
                     }
@@ -244,18 +250,20 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
             val component = ComponentName.unflattenFromString(identity.component) ?: error("Invalid cached component")
             val serial = item.getLong("serial").takeIf { it >= 0 } ?: error("Invalid cached profile")
             val user = userManager.getUserForSerialNumber(serial) ?: personal
-            val isWork = item.optBoolean("work", identity.userSerial != null)
+            val isClone = item.optBoolean("clone", false)
+            val isWork = if (isClone) false else item.optBoolean("work", identity.userSerial != null)
             val baseIcon = application.packageManager.defaultActivityIcon
             val icon = runCatching { application.packageManager.getUserBadgedIcon(baseIcon, user) }.getOrDefault(baseIcon)
             AppEntry(id, item.getString("label"), launcherIcon(icon), component, user, serial,
-                item.optString("profile", if (isWork) "Work" else "Personal"), isWork, available = false)
+                item.optString("profile", if (isClone) "Clone" else if (isWork) "Work" else "Personal"), isWork, available = false,
+                isClone = isClone)
         }
     }.getOrDefault(emptyList())
 
     private fun saveCachedApps(apps: List<AppEntry>) {
         val array = JSONArray().also { result -> apps.forEach { app -> result.put(JSONObject()
             .put("id", app.id).put("label", app.label).put("serial", app.userSerial)
-            .put("profile", app.profileLabel).put("work", app.isWork)) } }
+            .put("profile", app.profileLabel).put("work", app.isWork).put("clone", app.isClone)) } }
         appCatalogPrefs.edit().putString("apps", array.toString()).apply()
     }
 

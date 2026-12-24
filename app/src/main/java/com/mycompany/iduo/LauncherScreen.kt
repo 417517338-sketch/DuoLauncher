@@ -188,13 +188,14 @@ fun LauncherScreen(
     val pendingNewPage = widgets.pendingPlacement?.page == homePages
     val visibleHomePages = homePages + if (drag.active || widgetSession != null || pendingNewPage) 1 else 0
     var expandedWorkspace by remember { mutableStateOf(false) }
-    // Discover（Google 信息流）默认关闭：不占用首页位置，也不显示入口。
-    val firstHome = if (DiscoverBounds.available && state.discoverEnabled) 1 else 0
+    // 负一页（全部应用）固定占物理第 0 页：竖持时是一整页，横持时是最左列。
+    // Discover（Google 信息流）不再占用分页位置，改为从探索入口直接打开独立页面。
+    val firstHome = 1
     // 下面三条文案在非 @Composable 的回调里使用，先在组合作用域解析。
     val noRoomSizeMessage = stringResource(R.string.screen_no_room_size)
     val noRoomCardMessage = stringResource(R.string.screen_no_room_card)
     val noRoomThereMessage = stringResource(R.string.screen_no_room_there)
-    val pageCount = visibleHomePages + 1
+    val pageCount = visibleHomePages
     val nativePager = rememberPagerState(initialPage = savedPage.coerceIn(-firstHome, pageCount - 1) + firstHome, pageCount = { pageCount + firstHome })
     val pager = remember(nativePager) { LauncherPager(nativePager, firstHome) }
     fun leaveTemporaryWidgetPage() {
@@ -213,43 +214,9 @@ fun LauncherScreen(
     }
     val pageGestures = remember(nativePager) { PageGestureLimits(nativePager) }
     SideEffect { pageGestures.editing = drag.active || widgetSession != null || resizeSlot != null; LiveDiscover.allowNativeOpen = pager.currentPage == 0 && !drag.active && widgetSession == null && resizeSlot == null }
+    // 展开态里负一页是常驻的左列，滑到它左边会露出空白，因此把可滑范围钉在首页起点。
+    SideEffect { pageGestures.minPage = if (expandedWorkspace) firstHome else 0 }
     val pageFling = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(nativePager, pagerSnapDistance = pageGestures)
-    var nativeMotion by remember { mutableStateOf(false) }
-    DisposableEffect(nativePager) {
-        val callback: (Float) -> Unit = { progress ->
-            val scrolling = nativePager.isScrollInProgress
-            if (DuoMotionTrace.enabled) DuoMotionTrace.event("native_callback_received",
-                "progress=$progress scrolling=$scrolling nativeMotion=$nativeMotion current=${nativePager.currentPage} offset=${nativePager.currentPageOffsetFraction}")
-            if (!scrolling || nativeMotion) {
-                val priorNativeMotion = nativeMotion
-                nativeMotion = progress > 0f && progress < 1f
-                val position = 1f - progress
-                val page = position.roundToInt()
-                if (DuoMotionTrace.enabled) DuoMotionTrace.event("native_callback_accepted",
-                    "progress=$progress nativeMotion=$priorNativeMotion->$nativeMotion requestPage=$page requestOffset=${position - page}")
-                nativePager.requestScrollToPage(page, position - page)
-            } else if (DuoMotionTrace.enabled) DuoMotionTrace.event("native_callback_rejected",
-                "progress=$progress reason=compose_scrolling nativeMotion=$nativeMotion")
-        }
-        LiveDiscover.onNativeProgress = callback
-        onDispose { if (LiveDiscover.onNativeProgress === callback) LiveDiscover.onNativeProgress = null }
-    }
-    LaunchedEffect(nativePager) {
-        snapshotFlow { Triple((1f - nativePager.currentPage - nativePager.currentPageOffsetFraction).coerceIn(0f, 1f), nativePager.isScrollInProgress, nativeMotion) to (nativePager.targetPage < firstHome) }
-            .collect { (motion, towardFeed) ->
-                val (progress, scrolling, native) = motion
-                if (firstHome > 0) {
-                    if (DuoMotionTrace.enabled) DuoMotionTrace.event("pager_observer",
-                        "progress=$progress scrolling=$scrolling nativeMotion=$native towardFeed=$towardFeed")
-                    if (scrolling) {
-                        if (nativeMotion && DuoMotionTrace.enabled) DuoMotionTrace.event("native_owner_cleared",
-                            "reason=compose_scrolling progress=$progress")
-                        nativeMotion = false
-                        LiveDiscover.page(progress, true, towardFeed)
-                    } else if (!native) LiveDiscover.page(progress, false)
-                }
-            }
-    }
     val scope = rememberCoroutineScope()
     DisposableEffect(pager) {
         val callback = { scope.launch { pager.animateScrollToPage(0) }; Unit }
@@ -267,16 +234,17 @@ fun LauncherScreen(
     }
     LaunchedEffect(homePages, state.editRevision) {
         if (homePages != previousHomePages && !drag.active) {
-            // Pin edits in the library keep the library selected; a completed drop stays on home.
+            // 负一页保持选中；桌面页数量变化后把超出范围的页收回。
             if (state.editRevision == previousEditRevision) {
-                if (pager.currentPage == previousHomePages) pager.scrollToPage(homePages)
-                else if (pager.currentPage >= pageCount) pager.scrollToPage(homePages - 1)
-            } else if (pager.currentPage >= homePages) pager.scrollToPage(homePages - 1)
+                if (pager.currentPage >= visibleHomePages) pager.scrollToPage((homePages - 1).coerceAtLeast(0))
+            } else if (pager.currentPage >= homePages && pager.currentPage >= 0) {
+                pager.scrollToPage((homePages - 1).coerceAtLeast(0))
+            }
         }
         previousHomePages = homePages
         previousEditRevision = state.editRevision
     }
-    LaunchedEffect(pager.settledPage) { if (pager.settledPage != homePages) focus.clearFocus() }
+    LaunchedEffect(pager.settledPage) { if (pager.settledPage != -1) focus.clearFocus() }
     LaunchedEffect(state.verticalStatus) { onStatusMode(state.verticalStatus) }
     LaunchedEffect(homeRequests) { if (homeRequests > 0) {
         // An app can pause Home after the destination is visible but before its settle completes.
@@ -289,7 +257,7 @@ fun LauncherScreen(
         pager.animateScrollToPage(page)
     } }
     LaunchedEffect(searchRequests) { if (searchRequests > 0) { drag.clear(); widgetSession = null; resizeSlot = null; sheet = ""; widgetPackage = null; widgetExactTarget = false; selectedId = null
-        if (!state.googleSearch || !onGoogleSearch(null)) pager.animateScrollToPage(homePages)
+        if (!state.googleSearch || !onGoogleSearch(null)) pager.animateScrollToPage(-1)
     } }
     val widgetPickerBack = {
         if (widgetSession != null) {
@@ -300,11 +268,11 @@ fun LauncherScreen(
     }
     BackHandler(enabled = sheet == "widgets") { widgetPickerBack() }
     BackHandler(enabled = sheet.isEmpty()) { if (resizeSlot != null) resizeSlot = null else if (drag.active) {
-        val destination = if (drag.source?.target is DropTarget.Library) homePages else drag.originPage.coerceAtMost(homePages - 1)
+        val destination = if (drag.source?.target is DropTarget.Library) -1 else drag.originPage.coerceAtMost(homePages - 1)
         drag.clear(); scope.launch { pager.scrollToPage(destination) }
     } else if (selectedId != null) selectedId = null else { focus.clearFocus(); scope.launch { pager.animateScrollToPage(0) } } }
-    val openDiscover = { if (firstHome > 0) scope.launch { pager.animateScrollToPage(-1) } else onDiscover(); Unit }
-    val openLibrary = { scope.launch { pager.animateScrollToPage(homePages) }; Unit }
+    val openDiscover = { onDiscover(); Unit }
+    val openLibrary = { scope.launch { pager.animateScrollToPage(-1) }; Unit }
 
     val dragWindowPage = if (expandedWorkspace && (drag.active || widgetSession != null)) pager.settledPage else pager.currentPage
     val eligibleDragPages = remember(expandedWorkspace, dragWindowPage, visibleHomePages) {
@@ -329,7 +297,7 @@ fun LauncherScreen(
     val widgetDraft = widgetSession?.let { session -> session.candidate ?: widgetRawTarget?.let { cell ->
         widgetCandidate(state.layout, session.slot, session.targetIndex ?: cell.index, session.span.width, session.span.height)
     } ?: session.targetIndex?.let { widgetCandidate(state.layout, session.slot, it, session.span.width, session.span.height) } }
-    val dropHomePage = if (pager.currentPage >= visibleHomePages)
+    val dropHomePage = if (pager.currentPage < 0)
         lastHomePage.coerceIn(0, homePages - 1) else pager.currentPage.coerceIn(0, homePages)
     val previewLayout = remember(state.layout, drag.source, insertionTarget, drag.moved) {
         val id = drag.source?.appId
@@ -384,14 +352,14 @@ fun LauncherScreen(
             is DropTarget.Home -> if (expandedWorkspace && homeCellPage(destination.index) in eligibleDragPages) currentWindow else destinationHomePage!!
             is DropTarget.Dock -> dropHomePage
             is DropTarget.Widget -> 0
-            else -> if (source.target is DropTarget.Library) pager.currentPage else drag.originPage
+            else -> if (source.target is DropTarget.Library) -1 else drag.originPage
         }
         scope.launch {
             // Let a new home page compose before removing the temporary drop page.
             withFrameNanos { }
             drag.clear()
             withFrameNanos { }
-            pager.scrollToPage(if (returnToLibrary) model.state.value.homePages else page.coerceIn(0, model.state.value.homePages - 1))
+            pager.scrollToPage(if (returnToLibrary) -1 else page.coerceIn(0, model.state.value.homePages - 1))
             if (!moved && !cancelled) {
                 if (source.target is DropTarget.Dock) { dockSlot = source.target.index; sheet = "dock" }
                 else if (source.target is DropTarget.Widget) { widgetSlot = source.target.index; sheet = "widgetActions" }
@@ -432,7 +400,7 @@ fun LauncherScreen(
             val wide = posture.layout == HomeLayoutMode.DUAL_PAGE
             val preset = if (wide) state.expanded else state.compact
             val density = LocalDensity.current
-            val inLibrary = pager.currentPage == visibleHomePages
+            val inLibrary = pager.currentPage == -1
             var statusHeight by remember { mutableFloatStateOf(0f) }
             val geometry = homeGeometry(maxWidth.value, maxHeight.value, preset, state.labels,
                 statusHeight = if (state.verticalStatus) statusHeight + 22f else 0f,
@@ -487,7 +455,7 @@ fun LauncherScreen(
             val dockScroll = rememberScrollState()
             var gestureOriginInRoot by remember { mutableStateOf(Offset.Zero) }
             var gestureOriginInWindow by remember { mutableStateOf(Offset.Zero) }
-            val pagerInputEnabled = pager.currentPage in -firstHome..visibleHomePages && !drag.active &&
+            val pagerInputEnabled = pager.currentPage in -firstHome until visibleHomePages && !drag.active &&
                 widgetSession == null && resizeSlot == null && sheet.isEmpty() && !showFirstRun && selectedId == null &&
                 openFolderId == null && emptyCellIndex == null && createFolderFirstId == null &&
                 launcherActivity.backups.preview == null && !launcherActivity.backups.pickerPending &&
@@ -515,7 +483,7 @@ fun LauncherScreen(
                     }
                 },
                 onDownwardSwipe = launcherActivity::openSystemShade,
-                onLeadingOverscroll = if (firstHome == 0) onDiscover else null,
+                onLeadingOverscroll = if (state.discoverEnabled) onDiscover else null,
             )) {
             val pagerModifier = Modifier.fillMaxHeight().width(pagerWidth)
                 .drawWithContent {
@@ -523,25 +491,15 @@ fun LauncherScreen(
                     drawLayer(homeLayer)
                     LiveDiscover.host.get()?.invalidateFrame()
                 }.testTag("app-pager")
-                .discoverSwipe(firstHome == 0 && pager.currentPage == 0 && !drag.active && sheet.isEmpty() &&
+                .discoverSwipe(state.discoverEnabled && pager.currentPage == 0 && !drag.active && sheet.isEmpty() &&
                     !showFirstRun && selectedId == null, onDiscover)
-                .onGloballyPositioned {
-                    if (firstHome > 0) {
-                        val bounds = it.boundsInWindow()
-                        LiveDiscover.pagerOrigin = bounds.topLeft
-                        val padding = 32 * density.density
-                        LiveDiscover.prepare(launcherActivity,
-                            android.graphics.Rect((bounds.left + padding).toInt(), (bounds.top + padding).toInt(),
-                                (bounds.right - 16 * density.density).toInt(), (bounds.bottom - padding).toInt()), bounds.width)
-                    }
-                }
-                .localizedStateDescription(if (pager.currentPage == -1) stringResource(R.string.screen_state_discover) else if (pager.currentPage == visibleHomePages) stringResource(R.string.screen_state_all_apps) else stringResource(R.string.screen_state_home_page, pager.currentPage + 1, visibleHomePages))
+                .localizedStateDescription(if (pager.currentPage == -1) stringResource(R.string.screen_state_all_apps) else stringResource(R.string.screen_state_home_page, pager.currentPage + 1, visibleHomePages))
             if (geometry.dualPane) {
                 Box(pagerModifier) {
                     // PagerState remains the source of truth for native Discover progress,
                     // snapping, accessibility state, and programmatic page requests.
                     HorizontalPager(nativePager, Modifier.fillMaxSize(), userScrollEnabled = false,
-                        key = { if (it < firstHome) "discover" else if (it - firstHome == visibleHomePages) "library" else "home-${it - firstHome}" }) { }
+                        key = { if (it - firstHome < 0) "negative" else "home-${it - firstHome}" }) { }
                     ExpandedWorkspace(
                         nativePager = nativePager, motion = workspaceMotion!!, firstHome = firstHome,
                         visibleHomePages = visibleHomePages, panelWidth = panelWidth,
@@ -566,15 +524,14 @@ fun LauncherScreen(
                     // neighbors to avoid reinflating Home 2's RemoteViews during native exit.
                     beyondViewportPageCount = if (firstHome > 0) 2 else 1,
                     userScrollEnabled = !drag.active && resizeSlot == null, flingBehavior = pageFling,
-                    key = { if (it < firstHome) "discover" else if (it - firstHome == visibleHomePages) "library" else "home-${it - firstHome}" }) { physicalPage ->
+                    key = { if (it - firstHome < 0) "negative" else "home-${it - firstHome}" }) { physicalPage ->
                     val page = physicalPage - firstHome
-                    if (page == -1) {
-                        DiscoverContent(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = 16.dp))
-                    } else if (page == visibleHomePages) {
+                    if (page < 0) {
                         AppLibrary(state, libraryQuery, { libraryQuery = it }, onLaunch, model::setPinned,
-                            onActions = { selectedId = it.id }, modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = bottomSpace).testTag("library-page"),
-                            drag = drag, page = visibleHomePages, onLaunchFrom = onLaunchFrom, onTurnOnWork = { model.turnOnWork(it) },
-                            layout = LibraryLayout.GRID)
+                            onActions = { selectedId = it.id },
+                            modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = bottomSpace).testTag("negative-page"),
+                            drag = drag, page = -1, onLaunchFrom = onLaunchFrom, onTurnOnWork = { model.turnOnWork(it) },
+                            layout = LibraryLayout.SPOTLIGHT)
                     } else {
                         Row(Modifier.fillMaxSize().testTag("home-surface")) {
                             HomePagePane(page, state, previewLayout.slots, previewLayout.leadingSlots, previewLayout.widgetPlacements, appsById, geometry, contentHeight,
@@ -588,14 +545,12 @@ fun LauncherScreen(
                     }
                 }
             }
-            if (state.verticalStatus) StatusRail(deviceStatus,
+            if (state.verticalStatus) StatusCluster(deviceStatus,
                 Modifier.align(Alignment.TopEnd).padding(end = 12.dp).offset(y = geometry.contentTop.dp)
-                    .width(preset.dockWidth.dp).onSizeChanged {
-                        // The normal rail's 20dp location slot and 3dp gap do not move the dock.
-                        statusHeight = (with(density) { it.height.toDp().value } -
-                            if (contentHeight < 500.dp) 0f else 23f).coerceAtLeast(0f)
-                    },
-                compact = contentHeight < 500.dp, iconSize = dockIconSize(geometry.iconSize).dp)
+                    .onSizeChanged {
+                        // 圆形状态簇固定在右上角，只给内容让出它自己占的高度。
+                        statusHeight = with(density) { it.height.toDp().value }
+                    })
             Surface(Modifier.align(Alignment.TopEnd).padding(end = 12.dp).offset(y = geometry.dockTop.dp)
                 .width(preset.dockWidth.dp).height(geometry.dockHeight.dp).graphicsLayer {
                     // Composite the stationary dock independently of the shared pager layer.
@@ -625,7 +580,7 @@ fun LauncherScreen(
                         }
                     } else Text("${minOf(pager.currentPage + 1, homePages)} / $homePages", color = Color.White, fontSize = 12.sp)
                     IconButton(onClick = openLibrary, Modifier.size(32.dp).testTag("library-page-link")) {
-                        Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, stringResource(R.string.screen_all_apps_page), tint = Color.White.copy(alpha = if (pager.currentPage == homePages) 1f else .6f), modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.Apps, stringResource(R.string.library_negative_page_title), tint = Color.White.copy(alpha = if (pager.currentPage == -1) 1f else .6f), modifier = Modifier.size(17.dp))
                     }
                 }
             }
@@ -633,7 +588,6 @@ fun LauncherScreen(
                 .width(preset.dockWidth.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val controlSize = dockIconSize(geometry.iconSize).dp
-                if (pager.currentPage == -1) CircleControl(Icons.Rounded.ArrowForward, stringResource(R.string.screen_back_home), "discover-home", controlSize) { scope.launch { pager.animateScrollToPage(0) } }
                 val searchBounds = remember { android.graphics.Rect() }
                 Box(Modifier.onGloballyPositioned { searchBounds.set(it.boundsInWindow().toAndroidBounds()) }) {
                     CircleControl(Icons.Rounded.Search, if (state.googleSearch) stringResource(R.string.screen_search_google) else stringResource(R.string.screen_search_apps), "search", controlSize) {
@@ -691,7 +645,7 @@ fun LauncherScreen(
                             onAppearanceManual = onAppearanceManual, onAppearanceDeviceLocation = onAppearanceDeviceLocation,
                             onAppearanceClear = onAppearanceClear,
                             onShadeSetup = { sheet = ""; onShadeSetup() },
-                            onOpenDrawer = { sheet = ""; scope.launch { pager.animateScrollToPage(homePages) } },
+                            onOpenDrawer = { sheet = ""; scope.launch { pager.animateScrollToPage(-1) } },
                             backgrounds = launcherActivity.backgrounds,
                             onWallpaperPreview = { sheet = ""; onWallpaperPreview() }, homePage = pager.currentPage.coerceIn(0, homePages - 1))
                         "widgetActions" -> model.placement(widgetSlot)?.let { placement ->
@@ -1126,7 +1080,6 @@ fun LauncherScreen(
             ModalBottomSheet(onDismissRequest = { emptyCellIndex = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 EmptySpaceActionSheet(onWidgets = {
                         widgetTargetIndex = index; widgetExactTarget = true; widgetSlot = model.nextWidgetSlot(); widgetPackage = null; widgetProfileSerial = null
-                        emptyCellIndex = null; sheet = "widgets"
                     }, onWallpaper = { emptyCellIndex = null; sheet = "settings:wallpaper" },
                     onCustomize = { emptyCellIndex = null; sheet = "settings" }, onClose = { emptyCellIndex = null })
             }
@@ -1276,11 +1229,6 @@ private fun ExpandedWorkspace(
             IntOffset((x - motion.offset(physicalPosition)).roundToInt(), 0)
         }
     }
-    val showDiscover by remember(nativePager, firstHome) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            firstHome > 0 && nativePager.currentPage + nativePager.currentPageOffsetFraction <= firstHome + .25f
-        }
-    }
     val leadingX = initialHomeOrigin - stride
     val showLeading by remember(nativePager, motion, firstHome, panelWidth, leadingX, homePaneWidth) {
         derivedStateOf(structuralEqualityPolicy()) {
@@ -1290,33 +1238,19 @@ private fun ExpandedWorkspace(
                 leadingX - scroll + homePaneWidth > 0f
         }
     }
-    val libraryPhysicalPage = firstHome + visibleHomePages
-    val showLibrary by remember(nativePager, libraryPhysicalPage) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            nativePager.currentPage + nativePager.currentPageOffsetFraction >= libraryPhysicalPage - 1.25f
-        }
-    }
 
     Box(Modifier.fillMaxSize().clipToBounds().testTag("expanded-workspace")) {
-        if (showDiscover) {
-            key("discover-pane") {
-                Box(Modifier.place(-viewportWidth).fillMaxSize()) {
-                    DiscoverContent(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = 16.dp))
-                }
-            }
-        }
-
         if (showLeading) {
-            key("expanded-leading-home") {
+            // 展开态最左列就是负一页：Spotlight 搜索栏 + 全部应用图标网格。
+            key("expanded-negative-page") {
                 Box(Modifier.place(leadingX).width((geometry.gridWidth + 16f).dp).fillMaxHeight()
-                    .testTag("expanded-leading-home")) {
-                    HomePagePane(
-                        -1, state, previewSlots, previewLeadingSlots, previewWidgetPlacements, appsById, geometry, contentHeight, bottomSpace,
-                        widgets, drag, target, insertionTarget, showLargeWidget = true,
-                        onLaunch = onLaunchFrom, onActions = onActions, onWidget = onWidget,
-                        onFolder = onFolder, onEmptyWidget = onEmptyWidget, onRefresh = onRefresh,
-                        modifier = Modifier,
-                    )
+                    .testTag("expanded-negative-page")) {
+                    AppLibrary(state, libraryQuery, onLibraryQuery, onLaunch, onPinned,
+                        onActions = onActions,
+                        modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = bottomSpace)
+                            .testTag("negative-page"),
+                        drag = drag, page = -1, onLaunchFrom = onLaunchFrom, onTurnOnWork = onTurnOnWork,
+                        layout = LibraryLayout.SPOTLIGHT)
                 }
             }
         }
@@ -1339,18 +1273,6 @@ private fun ExpandedWorkspace(
             }
         }
 
-        if (showLibrary) {
-            key("library-pane") {
-                Box(Modifier.place((visibleHomePages - 1) * stride + viewportWidth).fillMaxSize()) {
-                    AppLibrary(state, libraryQuery, onLibraryQuery, onLaunch, onPinned,
-                        onActions = onActions,
-                        modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, bottom = bottomSpace)
-                            .testTag("library-page"),
-                        drag = drag, page = visibleHomePages, onLaunchFrom = onLaunchFrom, onTurnOnWork = onTurnOnWork,
-                        layout = LibraryLayout.GRID)
-                }
-            }
-        }
     }
 }
 
@@ -1697,14 +1619,20 @@ private fun AppTile(app: AppEntry, size: Float, labels: Boolean, modifier: Modif
     val scale by animateFloatAsState(if (pressed) .92f else 1f, label = "app press")
     val iconSize by animateDpAsState(size.dp, label = "icon size")
     val bounds = remember { android.graphics.Rect() }
-    Column(modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) { contentDescription = app.label }
+    val label = appDisplayLabel(app)
+    val description = if (app.isClone) stringResource(R.string.app_clone_description, app.label) else app.label
+    Column(modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) { contentDescription = description }
         .clickable(interactionSource = interaction, indication = LocalIndication.current,
             role = Role.Button, onClick = { onClick(bounds) })
         .localizedLongClickLabel(stringResource(R.string.screen_app_options)) { onLongClick(); true }.padding(horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(app.icon.asImageBitmap(), null, Modifier.size(iconSize).onGloballyPositioned { bounds.set(it.boundsInWindow().toAndroidBounds()) }
-            .graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape((size * .24f).dp)))
-        if (labels) Text(app.label, color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
+        Box {
+            Image(app.icon.asImageBitmap(), null, Modifier.size(iconSize).onGloballyPositioned { bounds.set(it.boundsInWindow().toAndroidBounds()) }
+                .graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape((size * .24f).dp)))
+            // 分身应用带角标，桌面页上也能一眼分清主应用与分身。
+            if (app.isClone) CloneBadge(Modifier.align(Alignment.TopStart).graphicsLayer { scaleX = scale; scaleY = scale })
+        }
+        if (labels) Text(label, color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .55f), Offset(0f, 1f), 3f)), modifier = Modifier.padding(top = 4.dp))
     }

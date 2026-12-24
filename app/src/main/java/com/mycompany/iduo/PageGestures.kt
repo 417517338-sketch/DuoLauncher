@@ -37,25 +37,29 @@ internal class PageGestureLimits(private val pager: PagerState) : NestedScrollCo
     var anchor: Int? = null
     var pointerDown = false
     var editing = false
+    /** 允许滑到的最小物理页；展开态用来把负一页钉成常驻左列。 */
+    var minPage: Int = 0
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         val start = anchor ?: return Offset.Zero
         if (!pointerDown || editing || source != NestedScrollSource.UserInput || available.x == 0f) return Offset.Zero
         val stride = pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing
         if (stride <= 0) return Offset.Zero
         val position = pager.currentPage + pager.currentPageOffsetFraction
-        val allowed = boundedPagePosition(position - available.x / stride, start, pager.pageCount)
+        val allowed = boundedPagePosition(position - available.x / stride, start, pager.pageCount, minPage)
         return Offset(available.x + (allowed - position) * stride, 0f)
     }
     override fun calculateTargetPage(startPage: Int, suggestedTargetPage: Int, velocity: Float,
         pageSize: Int, pageSpacing: Int): Int =
-        if (editing) suggestedTargetPage else boundedPagePosition(suggestedTargetPage.toFloat(), anchor ?: startPage, pager.pageCount).toInt()
+        if (editing) suggestedTargetPage
+        else boundedPagePosition(suggestedTargetPage.toFloat(), anchor ?: startPage, pager.pageCount, minPage).toInt()
 }
 
-internal fun boundedPagePosition(position: Float, anchor: Int, count: Int): Float =
-    position.coerceIn((anchor - 1).coerceAtLeast(0).toFloat(), (anchor + 1).coerceAtMost(count - 1).coerceAtLeast(0).toFloat())
+internal fun boundedPagePosition(position: Float, anchor: Int, count: Int, minPage: Int = 0): Float =
+    position.coerceIn((anchor - 1).coerceAtLeast(minPage).toFloat(),
+        (anchor + 1).coerceAtMost(count - 1).coerceAtLeast(0).toFloat())
 
 internal fun releasePage(position: Float, anchor: Int, count: Int, velocity: Float, threshold: Float,
-    distanceThreshold: Float = .2f): Int {
+    distanceThreshold: Float = .2f, minPage: Int = 0): Int {
     val displacement = position - anchor
     val candidate = when {
         velocity < -threshold -> floor(position + .0001f).toInt() + 1
@@ -63,7 +67,7 @@ internal fun releasePage(position: Float, anchor: Int, count: Int, velocity: Flo
         abs(displacement) >= distanceThreshold -> anchor + sign(displacement).toInt()
         else -> anchor
     }
-    return boundedPagePosition(candidate.toFloat(), anchor, count).toInt()
+    return boundedPagePosition(candidate.toFloat(), anchor, count, minPage).toInt()
 }
 
 internal fun shadePanelForStart(startX: Float, width: Float): ShadePanel =
@@ -163,7 +167,7 @@ internal fun Modifier.onePageGestures(
                                                 val current = position()
                                                 val requested = motion?.positionAfterVisualDelta(current, pixels)
                                                     ?: (current + pixels / stride())
-                                                val allowed = boundedPagePosition(requested, anchor, pager.pageCount)
+                                                val allowed = boundedPagePosition(requested, anchor, pager.pageCount, limits.minPage)
                                                 scrollBy((allowed - current) * stride())
                                             }
                                             val dragStartVisualOffset = visualOffset()
@@ -187,7 +191,8 @@ internal fun Modifier.onePageGestures(
                                                 ?.takeIf { it > 0f } ?: stride()
                                             val target = if (canceled) position().roundToInt() else releasePage(
                                                 position(), anchor, pager.pageCount, velocity, 250f * density,
-                                                distanceThreshold = minOf(.2f, 72f * density / releaseStride)
+                                                distanceThreshold = minOf(.2f, 72f * density / releaseStride),
+                                                minPage = limits.minPage
                                             )
                                             trace?.release(position(), velocity, target, canceled)
                                             with(pager) { updateTargetPage(target) }

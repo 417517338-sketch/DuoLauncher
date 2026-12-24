@@ -18,5 +18,11 @@
             android:exported="true"
             android:label="Duo Fold Feature Probe"
             android:resizeableActivity="true" />
+        <activity
+            android:name=".CloneProfileProbe"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Duo Clone Profile Probe"
+            android:resizeableActivity="true" />
     </application>
 </manifest>

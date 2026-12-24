@@ -4,6 +4,7 @@ package com.mycompany.iduo
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -41,8 +44,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.res.stringResource
 
-/** 全部应用区的两种排布：抽屉用图标网格，编辑「选择桌面应用」时仍用带图钉按钮的列表。 */
-internal enum class LibraryLayout { LIST, GRID }
+/** 全部应用区的三种排布：抽屉用图标网格，负一页用 Spotlight + 图标网格，编辑「选择桌面应用」时仍用带图钉按钮的列表。 */
+internal enum class LibraryLayout { LIST, GRID, SPOTLIGHT }
 
 @Composable
 internal fun AppLibrary(
@@ -82,30 +85,36 @@ internal fun AppLibrary(
         Column(Modifier.background(Brush.verticalGradient(if (glass)
             listOf(Color.White.copy(alpha = .09f), Color.Transparent) else listOf(Color.Transparent, Color.Transparent)))
             .padding(horizontal = 16.dp).padding(top = 18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (editing) stringResource(R.string.library_choose_home_apps) else stringResource(R.string.library_all_apps), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
-                Text(if (editing) stringResource(R.string.library_pinned_count, pinned.size) else "${visibleApps.size}", color = ink, fontSize = 12.sp)
+            if (layout != LibraryLayout.SPOTLIGHT) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (editing) stringResource(R.string.library_choose_home_apps) else stringResource(R.string.library_all_apps), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+                    Text(if (editing) stringResource(R.string.library_pinned_count, pinned.size) else "${visibleApps.size}", color = ink, fontSize = 12.sp)
+                }
             }
             if (hasWork) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !showWork, onClick = { showWork = false }, label = { Text(stringResource(R.string.library_personal)) })
                 FilterChip(selected = showWork, onClick = { showWork = true }, label = { Text(stringResource(R.string.library_work)) })
             }
-            OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag(if (editing) "pin-search" else "library-search"),
-                placeholder = { Text(stringResource(R.string.library_search_apps)) }, singleLine = true, shape = RoundedCornerShape(16.dp),
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.library_clear_search)) } },
-                colors = if (glass) OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = ink,
-                    focusedContainerColor = Color.White.copy(alpha = .18f), unfocusedContainerColor = Color.White.copy(alpha = .12f),
-                    focusedBorderColor = Color.White.copy(alpha = .8f), unfocusedBorderColor = Color.White.copy(alpha = .45f),
-                    focusedPlaceholderColor = ink, unfocusedPlaceholderColor = ink,
-                    focusedLeadingIconColor = ink, unfocusedLeadingIconColor = ink,
-                    focusedTrailingIconColor = ink, unfocusedTrailingIconColor = ink,
-                ) else OutlinedTextFieldDefaults.colors())
-            if (layout == LibraryLayout.GRID) {
+            if (layout == LibraryLayout.SPOTLIGHT) {
+                SpotlightSearchField(query, onQuery, ink, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp))
+            } else {
+                OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag(if (editing) "pin-search" else "library-search"),
+                    placeholder = { Text(stringResource(R.string.library_search_apps)) }, singleLine = true, shape = RoundedCornerShape(16.dp),
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.library_clear_search)) } },
+                    colors = if (glass) OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = ink,
+                        focusedContainerColor = Color.White.copy(alpha = .18f), unfocusedContainerColor = Color.White.copy(alpha = .12f),
+                        focusedBorderColor = Color.White.copy(alpha = .8f), unfocusedBorderColor = Color.White.copy(alpha = .45f),
+                        focusedPlaceholderColor = ink, unfocusedPlaceholderColor = ink,
+                        focusedLeadingIconColor = ink, unfocusedLeadingIconColor = ink,
+                        focusedTrailingIconColor = ink, unfocusedTrailingIconColor = ink,
+                    ) else OutlinedTextFieldDefaults.colors())
+            }
+            if (layout == LibraryLayout.GRID || layout == LibraryLayout.SPOTLIGHT) {
                 AppDrawerGrid(apps = visibleApps, drag = drag, page = page, ink = ink,
                     onLaunchFrom = onLaunchFrom, onActions = onActions,
-                    modifier = Modifier.weight(1f).testTag("app-drawer-grid"))
+                    modifier = Modifier.weight(1f).testTag(if (layout == LibraryLayout.SPOTLIGHT) "app-library-page-grid" else "app-drawer-grid"))
             } else {
             LazyColumn(Modifier.weight(1f).testTag("all-apps-list"), state = listState,
                 contentPadding = PaddingValues(bottom = 12.dp)) {
@@ -201,10 +210,14 @@ private fun AppDrawerGrid(
                                     .localizedLongClickLabel(stringResource(R.string.library_app_options)) { onActions(app); true })
                             .semantics(mergeDescendants = true) { },
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            Image(app.icon.asImageBitmap(), null, Modifier.size(iconSize)
-                                .onGloballyPositioned { launchBounds.set(it.boundsInWindow().toAndroidBounds()) }
-                                .clip(RoundedCornerShape((iconSize.value * .24f).dp)))
-                            Text(app.label, color = ink, fontSize = DuoGrid.LABEL_SP.sp,
+                            Box {
+                                Image(app.icon.asImageBitmap(), null, Modifier.size(iconSize)
+                                    .onGloballyPositioned { launchBounds.set(it.boundsInWindow().toAndroidBounds()) }
+                                    .clip(RoundedCornerShape((iconSize.value * .24f).dp)))
+                                // 分身应用带角标，与主应用一眼可分。
+                                if (app.isClone) CloneBadge(Modifier.align(Alignment.TopStart))
+                            }
+                            Text(appDisplayLabel(app), color = ink, fontSize = DuoGrid.LABEL_SP.sp,
                                 lineHeight = DuoGrid.LABEL_LINE_HEIGHT_SP.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(top = DuoGrid.ICON_LABEL_GAP_DP.dp))
@@ -215,3 +228,53 @@ private fun AppDrawerGrid(
         }
     }
 }
+
+/**
+ * 负一页顶部的 Spotlight 搜索栏。
+ *
+ * 比抽屉里的输入框更紧凑、更圆，视觉上与 iOS Spotlight 一致。
+ */
+@Composable
+private fun SpotlightSearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    ink: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    BasicTextField(query, onQuery, modifier.testTag("spotlight-search")
+        .clip(RoundedCornerShape(50))
+        .background(Color.White.copy(alpha = .16f))
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
+        cursorBrush = SolidColor(ink),
+        decorationBox = { inner ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Search, null, tint = ink.copy(alpha = .7f), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text(stringResource(R.string.library_spotlight_hint),
+                        color = ink.copy(alpha = .6f), fontSize = 13.sp)
+                    inner()
+                }
+                if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }, Modifier.size(20.dp)) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.library_clear_search),
+                        tint = ink.copy(alpha = .7f), modifier = Modifier.size(14.dp))
+                }
+            }
+        })
+}
+
+/** 分身应用角标。 */
+@Composable
+internal fun CloneBadge(modifier: Modifier = Modifier) {
+    Box(modifier.size(13.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF2F7BF6)),
+        contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.ContentCopy, null, tint = Color.White, modifier = Modifier.size(9.dp))
+    }
+}
+
+/** 分身应用在界面上带「分身」后缀，与主应用区分。 */
+@Composable
+internal fun appDisplayLabel(app: AppEntry): String =
+    if (app.isClone) stringResource(R.string.app_clone_label, app.label) else app.label

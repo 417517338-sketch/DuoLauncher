@@ -394,8 +394,22 @@
     <string name="status_wifi_connected_signal">已连接 Wi-Fi，信号 %1$d/4</string>
     <string name="widget_tap_to_place_hold_to_drag">点按放置 · 长按拖动</string>
     <string name="custom_app_drawer">应用抽屉</string>
-    <string name="custom_app_drawer_desc">以图标网格查看全部已安装应用</string>
     <string name="action_uninstall">卸载应用</string>
     <string name="main_uninstall_unavailable">无法卸载该应用。</string>
     <string name="library_drawer_grid">全部应用网格</string>
+    <string name="status_dual_sim">双卡</string>
+    <string name="status_sim_signal">第 %1$d 张卡信号 %2$d 格</string>
+    <string name="network_mode_5g_plus">5G+</string>
+    <string name="network_mode_5g">5G</string>
+    <string name="network_mode_4g">4G</string>
+    <string name="network_mode_3g">3G</string>
+    <string name="network_mode_2g">2G</string>
+    <string name="network_mode_none">无信号</string>
+    <string name="network_mode_unknown">未知</string>
+    <string name="app_clone_label">%1$s 分身</string>
+    <string name="app_clone_badge">分身</string>
+    <string name="app_clone_description">%1$s 的分身应用</string>
+    <string name="library_negative_page_title">全部应用</string>
+    <string name="library_spotlight_hint">搜索应用</string>
+    <string name="custom_app_drawer_desc">在负一页用图标网格查看全部已安装应用</string>
 </resources>

@@ -392,14 +392,11 @@ private fun DiscoverDock(state: LauncherState, status: DeviceStatus, fullSize: S
                 layout = wideLayoutTierOf(fullWidth),
                 homeBottomSpace = if (context.getSystemService(android.app.role.RoleManager::class.java)
                     .isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) 44f else 88f)
-            if (state.verticalStatus) StatusRail(status, Modifier.align(Alignment.TopEnd).padding(end = 12.dp)
-                .offset(y = geometry.contentTop.dp).width(preset.dockWidth.dp)
+            if (state.verticalStatus) StatusCluster(status, Modifier.align(Alignment.TopEnd).padding(end = 12.dp)
+                .offset(y = geometry.contentTop.dp)
                 .onSizeChanged {
-                    // The normal rail's 20dp location slot and 3dp gap do not move the dock.
-                    statusHeight = (it.height / density.density -
-                        if (maxHeight < 500.dp) 0f else 23f).coerceAtLeast(0f)
-                },
-                compact = maxHeight < 500.dp, iconSize = dockIconSize(geometry.iconSize).dp)
+                    statusHeight = (it.height / density.density).coerceAtLeast(0f)
+                })
             Surface(Modifier.align(Alignment.TopEnd).padding(end = 12.dp).offset(y = geometry.dockTop.dp)
                 .width(preset.dockWidth.dp).height(geometry.dockHeight.dp).testTag("discover-dock"),
                 shape = RoundedCornerShape(30.dp), color = Glass.copy(alpha = .32f), border = BorderStroke(1.dp, Color.White.copy(alpha = .3f))) {

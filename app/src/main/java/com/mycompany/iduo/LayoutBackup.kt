@@ -97,7 +97,10 @@ fun decodeLayoutBackup(raw: String, currentApps: List<AppEntry>, currentProfiles
         require(ComponentName.unflattenFromString(identity.component) != null)
         val serial = item.strictLong("userSerial")
         require(serial >= 0 && item.getString("label").isNotBlank() && item.getString("profileLabel").isNotBlank())
-        if (item.strictBoolean("work")) require(identity.userSerial == serial) else require(identity.userSerial == null)
+        // 分身（clone profile）应用带 userSerial 但不是工作资料，这里按「同 profile 序号即合法」放宽，
+        // 备份 JSON 结构保持不变。
+        if (item.strictBoolean("work")) require(identity.userSerial == serial)
+        else require(identity.userSerial == null || identity.userSerial == serial)
         id to item.getString("label")
     } }.also { entries -> require(entries.map { it.first }.distinct().size == entries.size) }.toMap()
     val available = currentApps.filter { !it.isWork || sameScope }.mapTo(mutableSetOf(), AppEntry::id)

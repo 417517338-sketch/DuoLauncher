@@ -16,6 +16,8 @@ data class AppProfile(
     val quiet: Boolean,
     val unlocked: Boolean,
     val available: Boolean,
+    /** MIUI「应用分身」等 clone profile：与个人资料同包名，各自有独立图标。 */
+    val isClone: Boolean = false,
 )
 
 private const val PROFILE_APP_PREFIX = "duo-profile:v1:"
@@ -62,3 +64,20 @@ fun isSupportedWorkProfile(launcherApps: LauncherApps, user: UserHandle): Boolea
     Build.VERSION.SDK_INT < 35 || runCatching {
         launcherApps.getLauncherUserInfo(user)?.userType == UserManager.USER_TYPE_PROFILE_MANAGED
     }.getOrDefault(false)
+
+/**
+ * MIUI「应用分身」用的是 AOSP clone profile（userType = android.os.usertype.profile.CLONE）。
+ *
+ * API 35+ 由 [LauncherApps.getLauncherUserInfo] 直接给出类型；更早的 ROM 退回按用户号判断
+ * （AOSP 的 clone profile 固定用 999）。
+ */
+fun isCloneProfile(launcherApps: LauncherApps, user: UserHandle): Boolean {
+    if (Build.VERSION.SDK_INT >= 35) {
+        val type = runCatching { launcherApps.getLauncherUserInfo(user)?.userType }.getOrNull()
+        if (type != null) return type == UserManager.USER_TYPE_PROFILE_CLONE
+    }
+    return user.hashCode() == CLONE_USER_ID
+}
+
+/** AOSP clone profile 的固定用户号。 */
+const val CLONE_USER_ID = 999
