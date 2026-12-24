@@ -4,6 +4,7 @@ package com.mycompany.iduo
 
 import android.appwidget.AppWidgetProviderInfo
 import android.os.UserManager
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -136,6 +137,7 @@ fun LauncherScreen(
     showFirstRun: Boolean = false,
     onFinishFirstRun: () -> Unit = {},
     onShadeSetup: () -> Unit = {},
+    foldFeature: FoldSnapshot = FoldSnapshot(),
 ) {
     var sheet by rememberSaveable { mutableStateOf("") }
     var dockSlot by rememberSaveable { mutableIntStateOf(0) }
@@ -421,7 +423,12 @@ fun LauncherScreen(
         onFinish = { cancelled -> finishDrag(cancelled) })) {
         DuneWallpaper()
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            val wide = maxWidth.value >= 650f
+            // 两层判定：显示层来自折叠特征，布局层来自朝向 + 可用宽度。
+            val posture = remember(foldFeature, maxWidth.value, maxHeight.value) {
+                resolveFoldPosture(foldFeature, maxWidth.value, maxHeight.value)
+            }
+            // 双页并排是宽布局档位，不再用 650dp 直接当折叠态判据。
+            val wide = posture.layout == HomeLayoutMode.DUAL_PAGE
             val preset = if (wide) state.expanded else state.compact
             val density = LocalDensity.current
             val inLibrary = pager.currentPage == visibleHomePages
@@ -429,7 +436,14 @@ fun LauncherScreen(
             val geometry = homeGeometry(maxWidth.value, maxHeight.value, preset, state.labels,
                 statusHeight = if (state.verticalStatus) statusHeight + 22f else 0f,
                 labelHeight = with(density) { 14.sp.toDp().value } + 6f, inLibrary = inLibrary,
-                homeBottomSpace = if (isDefaultHome) 44f else 88f)
+                homeBottomSpace = if (isDefaultHome) 44f else 88f,
+                layout = posture.layout)
+            LaunchedEffect(posture) {
+                Log.i(FOLD_POSTURE_TAG, "posture=${posture.posture} display=${posture.display} " +
+                    "layout=${posture.layout} widthDp=${posture.widthDp} heightDp=${posture.heightDp} " +
+                    "innerDisplay=${posture.innerDisplay} innerUnfolded=${posture.innerUnfolded} " +
+                    "showTodayView=${posture.showTodayView} layoutMatchesPosture=${posture.layoutMatchesPosture}")
+            }
             SideEffect {
                 resizePitchX = with(density) { (geometry.gridWidth / GRID_COLUMNS).dp.toPx() }
                 resizePitchY = with(density) { minOf((geometry.widgetHeight + 18f) / 2f, geometry.rowHeight).dp.toPx() }
@@ -437,9 +451,9 @@ fun LauncherScreen(
                 resizeAppPitch = with(density) { geometry.rowHeight.dp.toPx() }
             }
             LaunchedEffect(geometry.gridWidth, geometry.widgetHeight, geometry.rowHeight) { resizeSlot = null }
-            SideEffect { expandedWorkspace = geometry.expanded }
-            LaunchedEffect(geometry.expanded) {
-                if (!geometry.expanded) {
+            SideEffect { expandedWorkspace = geometry.dualPane }
+            LaunchedEffect(geometry.dualPane) {
+                if (!geometry.dualPane) {
                     val sessionTargetsLeading = widgetSession?.let { session ->
                         session.candidate?.page == -1 || session.targetIndex?.let(::homeCellPage) == -1
                     } == true
@@ -466,7 +480,7 @@ fun LauncherScreen(
             val leftColumnOrigin = (maxWidth / 2f - geometry.gridWidth.dp) / 2f - 16.dp
             val homeStride = panelWidth - leftColumnOrigin
             val bottomSpace = if (isDefaultHome) 44.dp else 88.dp
-            val workspaceMotion = if (geometry.expanded) remember(firstHome, visibleHomePages, pagerWidth, homeStride, density) {
+            val workspaceMotion = if (geometry.dualPane) remember(firstHome, visibleHomePages, pagerWidth, homeStride, density) {
                 WorkspacePageMotion(firstHome, visibleHomePages, with(density) { pagerWidth.toPx() }, with(density) { homeStride.toPx() })
             } else null
             val dockScroll = rememberScrollState()
@@ -521,7 +535,7 @@ fun LauncherScreen(
                     }
                 }
                 .localizedStateDescription(if (pager.currentPage == -1) stringResource(R.string.screen_state_discover) else if (pager.currentPage == visibleHomePages) stringResource(R.string.screen_state_all_apps) else stringResource(R.string.screen_state_home_page, pager.currentPage + 1, visibleHomePages))
-            if (geometry.expanded) {
+            if (geometry.dualPane) {
                 Box(pagerModifier) {
                     // PagerState remains the source of truth for native Discover progress,
                     // snapping, accessibility state, and programmatic page requests.
@@ -653,7 +667,7 @@ fun LauncherScreen(
                             onClear = { model.removePlacement(DropTarget.Dock(dockSlot)) },
                             onLongClick = { selectedId = it.id; sheet = "" },
                             canSelect = { canPlaceInDock(state.layout, it.id) },
-                            blockedHint = if (state.dock.none { it == null }) "Dock full • Move an app out first" else null)
+                            blockedHint = if (state.dock.none { it == null }) stringResource(R.string.screen_dock_full_move_out) else null)
                         "pins" -> Column(Modifier.fillMaxHeight(.9f).imePadding()) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { sheet = "" }) { Text(stringResource(R.string.screen_done)) }
@@ -1010,7 +1024,7 @@ fun LauncherScreen(
                     .padding(top = 10.dp, start = 20.dp, end = 100.dp),
                 color = Glass.copy(alpha = .96f), shape = RoundedCornerShape(18.dp)
             ) {
-                Text("Dock full • Move an app out first",
+                Text(stringResource(R.string.screen_dock_full_move_out),
                     Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Ink, fontSize = 13.sp)
             }
             if (drag.moved && drag.source?.target !is DropTarget.Library &&
@@ -1537,13 +1551,16 @@ private fun SharedHomeGrid(
         }
         pageWidgets.forEach { placement ->
             key("widget-${placement.slot}") {
+                // semantics 的 lambda 不是 @Composable，文案先在组合作用域解析。
+                val pendingDescription = stringResource(R.string.screen_widget_pending,
+                    widgets.pendingProvider?.shortClassName ?: stringResource(R.string.screen_widget_generic))
                 val x = cellWidth * placement.column + 5.dp
                 val width = (cellWidth * placement.spanX - 10.dp).coerceAtLeast(1.dp)
                 val y = rowTop(placement.row)
                 val height = (rowTop(placement.row + placement.spanY) - y - 18f).coerceAtLeast(48f)
                 if (placement == pending) Surface(Modifier.offset(x = x, y = y.dp).width(width).height(height.dp)
                     .testTag("widget-pending-${placement.slot}").semantics(mergeDescendants = true) {
-                        contentDescription = "Pending ${widgets.pendingProvider?.shortClassName ?: "widget"}"
+                        contentDescription = pendingDescription
                     }, color = Glass.copy(alpha = .72f),
                     shape = RoundedCornerShape(24.dp), border = androidx.compose.foundation.BorderStroke(2.dp, Color.White)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.Center,
@@ -1707,7 +1724,7 @@ private fun ClockCard(onClick: () -> Unit) {
     val time = currentTime()
     val format = if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) "HH:mm" else "h:mm"
     GlassCard(onClick = onClick) {
-        Icon(Icons.Rounded.Schedule, "Clock widget; tap to replace", tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.Schedule, stringResource(R.string.screen_clock_widget_tap_to_replace), tint = Color.White, modifier = Modifier.size(20.dp))
         Text(time.format(DateTimeFormatter.ofPattern(format)), color = Color.White, fontWeight = FontWeight.Light, fontSize = 30.sp, maxLines = 1)
         Text(stringResource(R.string.screen_local_time), color = Color.White.copy(alpha = .8f), fontSize = 11.sp)
     }

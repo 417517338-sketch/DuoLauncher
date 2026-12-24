@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
     private val showFirstRun = mutableStateOf(false)
     private lateinit var setupExperience: SetupExperience
     private lateinit var status: DeviceStatusMonitor
+    private lateinit var foldFeature: FoldFeatureMonitor
     private lateinit var appearance: AppearanceStore
     private var appearanceLocationGeneration = 0
     private var appearancePermissionGeneration = -1
@@ -84,12 +85,14 @@ class MainActivity : ComponentActivity() {
             LiveDiscover.setExternalResultPending(this, "main", "launcher-background", active)
         }
         status = DeviceStatusMonitor(this).also { lifecycle.addObserver(it) }
+        foldFeature = FoldFeatureMonitor(this).also { lifecycle.addObserver(it) }
         updateDefaultHome()
         if (savedInstanceState == null && intent.getStringExtra("duo_destination") == "search") searchRequests.intValue++
         intent.removeExtra("duo_destination")
         setContent {
             val state = model.state.collectAsStateWithLifecycle().value
             val deviceStatus = status.state.collectAsStateWithLifecycle().value
+            val foldSnapshot = foldFeature.state.collectAsStateWithLifecycle().value
             DuoTheme(appearance.state.dark) {
                 LauncherScreen(state, model, widgets, homeRequests.intValue,
                     onLaunch = { launchApp(it) }, onMakeDefault = ::makeDefault, onAppInfo = ::appInfo,
@@ -103,7 +106,8 @@ class MainActivity : ComponentActivity() {
                     onAppearanceClear = { cancelAppearanceLocation(); appearance.clearLocation(systemDark()) },
                     showFirstRun = showFirstRun.value,
                     onFinishFirstRun = ::finishFirstRun,
-                    onShadeSetup = ::showShadeSetup)
+                    onShadeSetup = ::showShadeSetup,
+                    foldFeature = foldSnapshot)
             }
         }
         FoldRenderExperiment.attach(this)
@@ -168,7 +172,7 @@ class MainActivity : ComponentActivity() {
         ownShadeSetupExternally()
         shadeSetupDialog = android.app.AlertDialog.Builder(this)
             .setTitle(getString(R.string.main_turn_on_shade))
-            .setMessage("Android requires you to enable Duo Launcher shade gestures in Accessibility settings. This service only opens Notifications or Quick Settings; it doesn’t read screen content or watch other apps.")
+            .setMessage(getString(R.string.main_shade_setup_message))
             .setNegativeButton(getString(R.string.main_not_now), null)
             .setPositiveButton(getString(R.string.main_open_settings)) { _, _ ->
                 try {
@@ -232,7 +236,7 @@ class MainActivity : ComponentActivity() {
             val user = getSystemService(UserManager::class.java).getUserForSerialNumber(app.userSerial)
                 ?: throw IllegalStateException("Profile is unavailable")
             getSystemService(LauncherApps::class.java).startMainActivity(app.component, user, screenBounds(bounds), launchOptions(bounds))
-        } catch (_: Exception) { Toast.makeText(this, "${app.label} is unavailable.", Toast.LENGTH_SHORT).show(); model.refresh() }
+        } catch (_: Exception) { Toast.makeText(this, getString(R.string.main_app_unavailable, app.label), Toast.LENGTH_SHORT).show(); model.refresh() }
     }
 
     private fun screenBounds(bounds: android.graphics.Rect?): android.graphics.Rect? = bounds?.takeUnless { it.isEmpty }?.let {
@@ -381,7 +385,7 @@ class MainActivity : ComponentActivity() {
                 ?: throw IllegalStateException("Profile is unavailable")
             getSystemService(LauncherApps::class.java).startAppDetailsActivity(app.component, user, null, null)
         } catch (_: Exception) {
-            Toast.makeText(this, "${app.label} is unavailable.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.main_app_unavailable, app.label), Toast.LENGTH_SHORT).show()
             model.refresh()
         }
     }

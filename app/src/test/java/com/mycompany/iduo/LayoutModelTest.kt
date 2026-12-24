@@ -68,10 +68,12 @@ class LayoutModelTest {
             }
         }
     }
-    @Test fun `expanded pane appears from actual window width`() {
-        assertFalse(homeGeometry(475f, 700f, LayoutPreset(), true).expanded)
-        assertTrue(homeGeometry(933f, 650f, LayoutPreset(), true).expanded)
+    @Test fun `dual pane appears from landscape window width`() {
+        // 双页并排是「朝向 + 宽度」的布局档位：竖持不管多宽都是单页。
+        assertFalse(homeGeometry(475f, 700f, LayoutPreset(), true).dualPane)
+        assertTrue(homeGeometry(933f, 650f, LayoutPreset(), true).dualPane)
         assertTrue(homeGeometry(933f, 650f, LayoutPreset(), true).homeWidth <= 460f)
+        assertFalse("竖持摊平不等于双页", homeGeometry(608f, 859.6f, LayoutPreset(), true).dualPane)
     }
     @Test fun `raising dock cannot overlap measured status or lower controls`() {
         for ((height, status) in listOf(700f to 124f, 650f to 124f, 280f to 80f)) {

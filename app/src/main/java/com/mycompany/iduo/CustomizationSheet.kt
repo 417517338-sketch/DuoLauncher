@@ -36,6 +36,9 @@ internal fun CustomizationSheet(state: LauncherState, initiallyWide: Boolean, mo
     onAppearanceClear: () -> Unit, backgrounds: LauncherBackgroundController, homePage: Int = 0,
     onShadeSetup: () -> Unit = {},
 ) {
+    // 这里的「外屏 / 内屏」是上游给两套布局预设起的名字（compact / expanded），
+    // 切换的是「正在编辑哪一套预设」，不是当前显示层的外屏/内屏状态；
+    // 初始值来自布局层（双页并排的宽布局档位）。
     var wide by rememberSaveable { mutableStateOf(initiallyWide) }
     val title = when (page) {
         CustomizationPage.OVERVIEW -> stringResource(R.string.custom_make_it_yours)

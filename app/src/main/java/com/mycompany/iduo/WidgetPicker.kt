@@ -302,7 +302,7 @@ internal fun VisualWidgetPicker(
                                     Text(span?.let { stringResource(R.string.widget_span_size, it.width, it.height) } ?: stringResource(R.string.widget_doesnt_fit),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (span == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                                    Text("Tap to place · Hold to drag", style = MaterialTheme.typography.bodySmall)
+                                    Text(stringResource(R.string.widget_tap_to_place_hold_to_drag), style = MaterialTheme.typography.bodySmall)
                                 }
                                 val ratio = span?.let { it.width.toFloat() / it.height } ?: 1.5f
                                 BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

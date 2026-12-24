@@ -379,4 +379,18 @@
     <string name="screen_date">日期</string>
     <string name="screen_width">宽度</string>
     <string name="screen_height">高度</string>
+    <string name="appearance_invalid_coordinates">请输入 −90 到 90 之间的纬度，以及 −180 到 180 之间的经度。</string>
+    <string name="backup_profile_requires_mapping">%1$s（%2$s 资料需要手动映射）</string>
+    <string name="main_app_unavailable">%1$s 暂时无法打开。</string>
+    <string name="main_shade_setup_message">Android 要求你先在「无障碍」设置里启用 Duo 桌面的下拉手势服务。该服务只会打开通知栏或快捷设置，不会读取屏幕内容，也不会监视其他应用。</string>
+    <string name="screen_clock_widget_tap_to_replace">时钟小组件 · 点击更换</string>
+    <string name="screen_dock_full_move_out">程序坞已满 · 请先移出一个应用</string>
+    <string name="screen_widget_pending">待完成：%1$s</string>
+    <string name="screen_widget_generic">小组件</string>
+    <string name="status_battery_charging">电量 %1$d%%，充电中</string>
+    <string name="status_battery_percent">电量 %1$d%%</string>
+    <string name="status_cellular_signal">蜂窝信号 %1$d/4</string>
+    <string name="status_wifi_connected">已连接 Wi-Fi</string>
+    <string name="status_wifi_connected_signal">已连接 Wi-Fi，信号 %1$d/4</string>
+    <string name="widget_tap_to_place_hold_to_drag">点按放置 · 长按拖动</string>
 </resources>

@@ -53,9 +53,16 @@ fun StatusRail(
     val description = listOfNotNull(
         if (locationInUse) stringResource(R.string.status_location_in_use) else null,
         now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, $format")),
-        status.battery?.let { "Battery $it percent${if (status.charging) ", charging" else ""}" } ?: stringResource(R.string.status_battery_unavailable),
-        if (status.wifiConnected) "Wi-Fi connected${status.wifiLevel?.let { ", signal $it of 4" } ?: ""}" else stringResource(R.string.status_wifi_disconnected),
-        if (status.airplane) stringResource(R.string.status_airplane_mode) else status.cellularLevel?.let { "Cellular signal $it of 4" } ?: stringResource(R.string.status_cellular_unavailable),
+        status.battery?.let {
+            if (status.charging) stringResource(R.string.status_battery_charging, it)
+            else stringResource(R.string.status_battery_percent, it)
+        } ?: stringResource(R.string.status_battery_unavailable),
+        if (status.wifiConnected) status.wifiLevel?.let {
+            stringResource(R.string.status_wifi_connected_signal, it)
+        } ?: stringResource(R.string.status_wifi_connected) else stringResource(R.string.status_wifi_disconnected),
+        if (status.airplane) stringResource(R.string.status_airplane_mode) else status.cellularLevel?.let {
+            stringResource(R.string.status_cellular_signal, it)
+        } ?: stringResource(R.string.status_cellular_unavailable),
     ).joinToString(". ")
     val fontScale = LocalDensity.current.fontScale
     val labelStyle = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .3f), Offset(0f, 1f), 3f))

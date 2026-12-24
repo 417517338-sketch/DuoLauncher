@@ -24,6 +24,8 @@ internal fun AppearanceSettings(state: AppearanceState, onMode: (AppearanceMode)
     var inputError by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    // 回调不是 @Composable，报错文案先在组合作用域解析。
+    val invalidCoordinatesMessage = stringResource(R.string.appearance_invalid_coordinates)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("appearance-settings")) {
         Text(stringResource(R.string.appearance_title), style = MaterialTheme.typography.titleMedium)
         AppearanceMode.entries.forEach { mode ->
@@ -45,7 +47,7 @@ internal fun AppearanceSettings(state: AppearanceState, onMode: (AppearanceMode)
                     val lat = latitude.toDoubleOrNull(); val lon = longitude.toDoubleOrNull()
                     if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
                         inputError = null; onManual(place, lat, lon)
-                    } else inputError = "Enter a latitude from −90 to 90 and longitude from −180 to 180." },
+                    } else inputError = invalidCoordinatesMessage },
                     modifier = Modifier.fillMaxWidth().testTag("appearance-save-place")) { Text(stringResource(R.string.appearance_use_this_place)) }
                 AppearanceFeedback(inputError, MaterialTheme.colorScheme.error, "appearance-manual-status")
                 OutlinedButton(onClick = {

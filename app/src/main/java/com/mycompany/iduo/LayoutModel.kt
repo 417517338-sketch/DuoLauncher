@@ -19,7 +19,13 @@ data class LayoutPreset(
 }
 
 data class HomeGeometry(
-    val expanded: Boolean,
+    /**
+     * 是否双页并排（宽布局档位）。
+     *
+     * 这里只表示布局档位，由朝向 + 可用宽度决定，不再代表「是否折叠 / 是否内屏展开」；
+     * 显示层的形态判定见 [FoldPostureState]。
+     */
+    val dualPane: Boolean,
     val homeWidth: Float,
     val gridWidth: Float,
     val iconSize: Float,
@@ -42,10 +48,27 @@ fun upgradePreset(preset: LayoutPreset, schema: Int, expanded: Boolean): LayoutP
     else -> preset
 }
 
-fun homeGeometry(width: Float, height: Float, preset: LayoutPreset, labels: Boolean, statusHeight: Float = 0f, labelHeight: Float = 20f, inLibrary: Boolean = false, homeBottomSpace: Float = 44f): HomeGeometry {
+/**
+ * 首页几何。
+ *
+ * [layout] 是布局层（双页并排 / 单页）的判定结果，由调用方给出：
+ * 主界面传显示层门控后的档位（[homeLayoutModeOf]），
+ * 拿不到显示层的场合退回宽度档位（[wideLayoutTierOf]，即上游 650dp 的原语义）。
+ */
+fun homeGeometry(
+    width: Float,
+    height: Float,
+    preset: LayoutPreset,
+    labels: Boolean,
+    statusHeight: Float = 0f,
+    labelHeight: Float = 20f,
+    inLibrary: Boolean = false,
+    homeBottomSpace: Float = 44f,
+    layout: HomeLayoutMode = wideLayoutTierOf(width),
+): HomeGeometry {
     val p = preset.sanitized()
-    val expanded = width >= 650f
-    val homeWidth = if (expanded) minOf(460f, width * 0.56f) else width
+    val dualPane = layout == HomeLayoutMode.DUAL_PAGE
+    val homeWidth = if (dualPane) minOf(460f, width * 0.56f) else width
     val gridWidth = (homeWidth - p.dockWidth - 44f).coerceAtLeast(192f)
     val icon = minOf(p.iconSize, (gridWidth / 4f - 10f).coerceAtLeast(32f))
     // Keep the same icon rhythm when labels are hidden; allow larger system text to fit.
@@ -66,7 +89,7 @@ fun homeGeometry(width: Float, height: Float, preset: LayoutPreset, labels: Bool
     val homeDockTop = (if (p.dockAlignToGrid) contentTop + widget + 18f else height * p.dockPosition - homeDockHeight / 2f)
         .coerceIn(topLimit, maxOf(topLimit, height - homeDockHeight - 124f))
     val dockTop = homeDockTop.coerceIn(topLimit, maxOf(topLimit, height - dockHeight - bottomReserve))
-    return HomeGeometry(expanded, homeWidth, gridWidth, icon, row, widget, contentTop, dockTop, dockHeight, dockRowHeight)
+    return HomeGeometry(dualPane, homeWidth, gridWidth, icon, row, widget, contentTop, dockTop, dockHeight, dockRowHeight)
 }
 
 /** Keep stored order stable across installs, removals and configuration changes. */

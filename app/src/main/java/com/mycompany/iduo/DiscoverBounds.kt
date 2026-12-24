@@ -33,9 +33,16 @@ internal object DiscoverBounds {
         ActivityEmbeddingController.getInstance(context).invalidateVisibleActivityStacks()
     }
 
+    /**
+     * 按宽布局档位挑出对应预设的 dock 宽度。
+     *
+     * 650dp 在这里只表示「宽布局档位」，不代表是否折叠或是否内屏展开；
+     * 档位判定与 [wideLayoutTierOf] 共用同一套规则。
+     */
     fun dockWidth(context: Context, widthDp: Float): Float = runCatching {
+        val presetKey = if (wideLayoutTierOf(widthDp) == HomeLayoutMode.DUAL_PAGE) "expanded" else "compact"
         JSONObject(context.getSharedPreferences("launcher", 0).getString("state", "{}") ?: "{}")
-            .optJSONObject(if (widthDp >= 650f) "expanded" else "compact")?.optDouble("dockWidth", 68.0)?.toFloat()
+            .optJSONObject(presetKey)?.optDouble("dockWidth", 68.0)?.toFloat()
     }.getOrNull()?.coerceIn(56f, 84f) ?: 68f
 
     fun initialize(context: Context) {

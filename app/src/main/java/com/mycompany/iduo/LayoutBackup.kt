@@ -19,10 +19,17 @@ data class BackupWidgetDescriptor(
     val isWork: Boolean = false,
 )
 
+/**
+ * 导入预览里需要手动映射资料的小组件。
+ *
+ * 这里只保存结构化数据，展示文案由界面按当前语言渲染。
+ */
+data class LayoutProfileIssue(val title: String, val profileLabel: String)
+
 data class LayoutImportPreview(
     val layout: HomeLayout,
     val missingApps: List<String>,
-    val profileIssues: List<String>,
+    val profileIssues: List<LayoutProfileIssue>,
     val appCount: Int,
     val folderCount: Int,
     val widgetCount: Int,
@@ -144,7 +151,7 @@ fun decodeLayoutBackup(raw: String, currentApps: List<AppEntry>, currentProfiles
     val dock = rawDock.map { value -> value?.also { require(!isReservedFolderId(it)) }?.let(::importedApp) }
     var layout = HomeLayout(slots.dropLastWhile { it == null }, dock, folders = folders, leadingSlots = leadingSlots)
     val profileSerials = currentProfiles.mapTo(mutableSetOf(), AppProfile::userSerial)
-    val profileIssues = linkedSetOf<String>()
+    val profileIssues = linkedSetOf<LayoutProfileIssue>()
     val widgetArray = root.getJSONArray("widgets")
     require(widgetArray.length() <= 500)
     val widgetSlots = mutableSetOf<Int>()
@@ -169,7 +176,7 @@ fun decodeLayoutBackup(raw: String, currentApps: List<AppEntry>, currentProfiles
             val work = item.strictBoolean("work")
             val widgetScope = item.optString("sourceScope").takeIf { it.isNotBlank() } ?: sourceScope
             val serial = if (work) savedSerial else currentProfiles.firstOrNull { it.isPersonal }?.userSerial ?: savedSerial
-            if ((work && widgetScope != currentScope) || serial !in profileSerials) profileIssues += "$title ($profileLabel profile requires explicit mapping)"
+            if ((work && widgetScope != currentScope) || serial !in profileSerials) profileIssues += LayoutProfileIssue(title, profileLabel)
             WidgetRestore(slot, provider, serial, title, profileLabel, work, widgetScope)
         } else null
         layout = layout.copy(widgetPlacements = (layout.widgetPlacements + placement).sortedBy { it.slot },

@@ -32,7 +32,10 @@ internal fun LayoutRestorePreview(preview: LayoutImportPreview, onRestore: () ->
                 if (preview.profileIssues.isNotEmpty()) {
                     Text(stringResource(R.string.restore_profile_attention), style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.error)
-                    preview.profileIssues.forEach { Text(stringResource(R.string.restore_profile_detail, it)) }
+                    preview.profileIssues.forEach { issue ->
+                        Text(stringResource(R.string.restore_profile_detail, stringResource(R.string.backup_profile_requires_mapping,
+                            issue.title, profileLabelForDisplay(issue.profileLabel))))
+                    }
                 }
                 val reconnect = preview.layout.widgetPlacements.count { it.id == NEEDS_BINDING_WIDGET }
                 if (reconnect > 0) Text(stringResource(R.string.restore_reconnect_note, reconnect))

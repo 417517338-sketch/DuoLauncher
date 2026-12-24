@@ -40,9 +40,12 @@ android {
         targetSdk = 36
         versionCode = 30
         versionName = "0.15.0-beta01"
-        // 默认资源为简体中文，英文保留在 values-en；系统语言选择器按 localeConfig 识别。
-        resourceConfigurations += listOf("zh", "en")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    // 应用只提供简体中文：values 为中文默认资源，values-en 已删除。
+    // 这里用 AGP 8.9+ 的 localeFilters 固化资源语言，取代旧的 resourceConfigurations。
+    androidResources {
+        localeFilters += listOf("zh")
     }
     signingConfigs {
         if (releaseStoreFile != null) {

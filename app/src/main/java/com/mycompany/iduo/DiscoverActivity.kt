@@ -345,7 +345,8 @@ private fun DiscoverDock(state: LauncherState, status: DeviceStatus, fullSize: S
     val density = LocalDensity.current
     val context = LocalContext.current
     val fullWidth = fullSize.width / density.density
-    val preset = if (fullWidth >= 650f) state.expanded else state.compact
+    // 宽布局档位（650dp）只决定用哪一套预设，与折叠态无关。
+    val preset = if (wideLayoutTierOf(fullWidth) == HomeLayoutMode.DUAL_PAGE) state.expanded else state.compact
     val apps = remember(state.apps) { state.apps.associateBy { it.id } }
     val progress = DiscoverMotion.progress.floatValue
     val backgroundRevision = LauncherBackgroundCache.revision.intValue
@@ -388,6 +389,7 @@ private fun DiscoverDock(state: LauncherState, status: DeviceStatus, fullSize: S
             val geometry = homeGeometry(fullWidth, maxHeight.value, preset, state.labels,
                 statusHeight = if (state.verticalStatus) statusHeight + 22f else 0f,
                 labelHeight = with(density) { 14.sp.toDp().value } + 6f, inLibrary = true,
+                layout = wideLayoutTierOf(fullWidth),
                 homeBottomSpace = if (context.getSystemService(android.app.role.RoleManager::class.java)
                     .isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) 44f else 88f)
             if (state.verticalStatus) StatusRail(status, Modifier.align(Alignment.TopEnd).padding(end = 12.dp)
