@@ -12,5 +12,11 @@
             android:exported="true"
             android:label="Duo Fold Probe"
             android:resizeableActivity="true" />
+        <activity
+            android:name=".FoldFeatureProbe"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Duo Fold Feature Probe"
+            android:resizeableActivity="true" />
     </application>
 </manifest>
