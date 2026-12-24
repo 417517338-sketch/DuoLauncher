@@ -5,6 +5,7 @@ import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.net.Uri
 import android.os.Bundle
 import android.os.UserManager
 import android.provider.Settings
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
             DuoTheme(appearance.state.dark) {
                 LauncherScreen(state, model, widgets, homeRequests.intValue,
                     onLaunch = { launchApp(it) }, onMakeDefault = ::makeDefault, onAppInfo = ::appInfo,
+                    onUninstall = ::uninstallApp,
                     isDefaultHome = defaultHome.value, deviceStatus = deviceStatus, onStatusMode = ::setStatusMode, onWallpaperPreview = ::previewWallpaper,
                     onDiscover = ::openDiscover, searchRequests = searchRequests.intValue,
                     onLaunchFrom = ::launchApp, onGoogleSearch = ::openGoogleSearch,
@@ -376,6 +378,16 @@ class MainActivity : ComponentActivity() {
                 .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(this, DuneWallpaperService::class.java)))
         } catch (_: android.content.ActivityNotFoundException) {
             Toast.makeText(this, getString(R.string.main_wallpaper_preview_unavailable), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** 抽屉长按菜单里的「卸载应用」：交给系统卸载界面确认，launcher 自己不静默卸载。 */
+    private fun uninstallApp(app: AppEntry) {
+        try {
+            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(this, getString(R.string.main_uninstall_unavailable), Toast.LENGTH_SHORT).show()
         }
     }
 

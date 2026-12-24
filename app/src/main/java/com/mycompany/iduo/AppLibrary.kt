@@ -9,8 +9,13 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
@@ -25,6 +30,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +40,9 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.res.stringResource
+
+/** 全部应用区的两种排布：抽屉用图标网格，编辑「选择桌面应用」时仍用带图钉按钮的列表。 */
+internal enum class LibraryLayout { LIST, GRID }
 
 @Composable
 internal fun AppLibrary(
@@ -41,6 +52,7 @@ internal fun AppLibrary(
     drag: HomeDragState? = null, page: Int? = null,
     onLaunchFrom: (AppEntry, android.graphics.Rect?) -> Unit = { app, _ -> onLaunch(app) },
     onTurnOnWork: (Long) -> Unit = {},
+    layout: LibraryLayout = LibraryLayout.LIST,
 ) {
     val glass = !editing
     val palette = LocalDuoPalette.current
@@ -90,6 +102,11 @@ internal fun AppLibrary(
                     focusedLeadingIconColor = ink, unfocusedLeadingIconColor = ink,
                     focusedTrailingIconColor = ink, unfocusedTrailingIconColor = ink,
                 ) else OutlinedTextFieldDefaults.colors())
+            if (layout == LibraryLayout.GRID) {
+                AppDrawerGrid(apps = visibleApps, drag = drag, page = page, ink = ink,
+                    onLaunchFrom = onLaunchFrom, onActions = onActions,
+                    modifier = Modifier.weight(1f).testTag("app-drawer-grid"))
+            } else {
             LazyColumn(Modifier.weight(1f).testTag("all-apps-list"), state = listState,
                 contentPadding = PaddingValues(bottom = 12.dp)) {
                 if (showWork && selectedProfile?.available == false) item("work-paused") {
@@ -131,6 +148,66 @@ internal fun AppLibrary(
                                     tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                     modifier = Modifier.size(20.dp))
                             }
+                        }
+                    }
+                }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 全部应用抽屉：图标网格。
+ *
+ * 字母表排序后每 [DuoGrid.CELLS] 个切一页（4 列 × 6 行），左右滑动翻页，
+ * 顶部保留搜索栏；长按图标出快捷菜单（应用信息 / 卸载 / 添加到桌面）。
+ */
+@Composable
+private fun AppDrawerGrid(
+    apps: List<AppEntry>,
+    drag: HomeDragState?,
+    page: Int?,
+    ink: androidx.compose.ui.graphics.Color,
+    onLaunchFrom: (AppEntry, android.graphics.Rect?) -> Unit,
+    onActions: (AppEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ordered = remember(apps) { alphabeticalOrder(apps) { it.label } }
+    val pages = remember(ordered) { gridPages(ordered) }
+    val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
+    HorizontalPager(state = pagerState, modifier = modifier, userScrollEnabled = pages.size > 1,
+        key = { it }) { pageIndex ->
+        val pageApps = pages.getOrElse(pageIndex) { emptyList() }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val cellWidth = maxWidth / DuoGrid.COLUMNS
+            val iconSize = minOf(cellWidth - 12.dp, DuoGrid.DRAWER_ICON_MAX_DP.dp)
+            if (pageApps.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.library_no_apps_found), color = ink)
+                }
+            } else {
+                LazyVerticalGrid(columns = GridCells.Fixed(DuoGrid.COLUMNS),
+                    modifier = Modifier.fillMaxSize().testTag("app-drawer-page-$pageIndex"),
+                    contentPadding = PaddingValues(bottom = 12.dp)) {
+                    items(pageApps, key = { it.id }) { app ->
+                        val launchBounds = remember { android.graphics.Rect() }
+                        val dragModifier = if (drag != null) Modifier.dropRegion(drag, DropTarget.Library(app.id), app.id, page) else Modifier
+                        Column(Modifier.fillMaxWidth().padding(horizontal = DuoGrid.CELL_PADDING_DP.dp, vertical = 6.dp)
+                            .then(dragModifier).testTag("drawer-app-${app.id}")
+                            .then(if (drag == null) Modifier.combinedClickable(onClick = { onLaunchFrom(app, launchBounds) },
+                                onLongClick = { onActions(app) })
+                                else Modifier.clickable(onClick = { onLaunchFrom(app, launchBounds) })
+                                    .localizedLongClickLabel(stringResource(R.string.library_app_options)) { onActions(app); true })
+                            .semantics(mergeDescendants = true) { },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(app.icon.asImageBitmap(), null, Modifier.size(iconSize)
+                                .onGloballyPositioned { launchBounds.set(it.boundsInWindow().toAndroidBounds()) }
+                                .clip(RoundedCornerShape((iconSize.value * .24f).dp)))
+                            Text(app.label, color = ink, fontSize = DuoGrid.LABEL_SP.sp,
+                                lineHeight = DuoGrid.LABEL_LINE_HEIGHT_SP.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = DuoGrid.ICON_LABEL_GAP_DP.dp))
                         }
                     }
                 }

@@ -1,8 +1,9 @@
 package com.mycompany.iduo
 
-const val GRID_COLUMNS = 4
-const val GRID_ROWS = 6
-const val HOME_CELLS = GRID_COLUMNS * GRID_ROWS
+// 网格尺寸统一在 DuoGrid 里定义，桌面页、Today View 列与全部应用抽屉共用同一套。
+const val GRID_COLUMNS = DuoGrid.COLUMNS
+const val GRID_ROWS = DuoGrid.ROWS
+const val HOME_CELLS = DuoGrid.CELLS
 const val EMPTY_WIDGET = -1
 const val CLOCK_WIDGET = -2
 const val DATE_WIDGET = -3

@@ -34,7 +34,7 @@ internal fun CustomizationSheet(state: LauncherState, initiallyWide: Boolean, mo
     appearance: AppearanceState, onAppearanceMode: (AppearanceMode) -> Unit,
     onAppearanceManual: (String, Double, Double) -> Unit, onAppearanceDeviceLocation: () -> Unit,
     onAppearanceClear: () -> Unit, backgrounds: LauncherBackgroundController, homePage: Int = 0,
-    onShadeSetup: () -> Unit = {},
+    onShadeSetup: () -> Unit = {}, onOpenDrawer: () -> Unit = {},
 ) {
     // 这里的「外屏 / 内屏」是上游给两套布局预设起的名字（compact / expanded），
     // 切换的是「正在编辑哪一套预设」，不是当前显示层的外屏/内屏状态；
@@ -71,6 +71,8 @@ internal fun CustomizationSheet(state: LauncherState, initiallyWide: Boolean, mo
                         "customization-wallpaper") { onPage(CustomizationPage.WALLPAPER) }
                     CustomizationDestination(Icons.Rounded.GridView, stringResource(R.string.custom_home_layout),
                         stringResource(R.string.custom_icons_spacing_dock_widgets), "customization-home") { onPage(CustomizationPage.HOME) }
+                    CustomizationDestination(Icons.Rounded.Apps, stringResource(R.string.custom_app_drawer),
+                        stringResource(R.string.custom_app_drawer_desc), "customization-drawer") { onOpenDrawer() }
                     CustomizationDestination(Icons.Rounded.Search, stringResource(R.string.custom_gestures_search),
                         stringResource(R.string.custom_labels_status_search), "customization-gestures") { onPage(CustomizationPage.GESTURES) }
                     CustomizationDestination(Icons.Rounded.Save, stringResource(R.string.custom_backup),

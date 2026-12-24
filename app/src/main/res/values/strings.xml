@@ -393,4 +393,9 @@
     <string name="status_wifi_connected">已连接 Wi-Fi</string>
     <string name="status_wifi_connected_signal">已连接 Wi-Fi，信号 %1$d/4</string>
     <string name="widget_tap_to_place_hold_to_drag">点按放置 · 长按拖动</string>
+    <string name="custom_app_drawer">应用抽屉</string>
+    <string name="custom_app_drawer_desc">以图标网格查看全部已安装应用</string>
+    <string name="action_uninstall">卸载应用</string>
+    <string name="main_uninstall_unavailable">无法卸载该应用。</string>
+    <string name="library_drawer_grid">全部应用网格</string>
 </resources>

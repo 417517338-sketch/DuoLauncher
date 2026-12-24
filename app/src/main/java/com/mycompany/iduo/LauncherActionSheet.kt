@@ -53,7 +53,7 @@ internal fun LauncherAppActionSheet(app: AppEntry, placed: Boolean, homePages: I
     moving: Boolean, onMoving: (Boolean) -> Unit,
     onAddOrRemove: () -> Unit, onMoveFirst: () -> Unit, onMoveEarlier: () -> Unit, onMoveLater: () -> Unit,
     onMovePage: (Int) -> Unit, onInfo: () -> Unit, onWidgets: (() -> Unit)?, onCreateFolder: () -> Unit,
-    onClose: () -> Unit) {
+    onUninstall: (() -> Unit)? = null, onClose: () -> Unit) {
     ModalDialogBackHandler { if (moving) onMoving(false) else onClose() }
     val maxHeight = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * .88f).toDp() }
     Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState())
@@ -81,6 +81,8 @@ internal fun LauncherAppActionSheet(app: AppEntry, placed: Boolean, homePages: I
             onWidgets?.let { ActionRow(Icons.Rounded.Widgets, stringResource(R.string.action_widgets), it) }
             ActionRow(Icons.Rounded.CreateNewFolder, stringResource(R.string.action_create_folder), onCreateFolder)
             ActionRow(Icons.Rounded.Info, stringResource(R.string.action_app_info), onInfo)
+            onUninstall?.let { ActionRow(Icons.Rounded.DeleteOutline, stringResource(R.string.action_uninstall), it,
+                tint = MaterialTheme.colorScheme.error) }
             if (placed) {
                 Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(4.dp))
                 ActionRow(Icons.Rounded.RemoveCircleOutline, stringResource(R.string.action_remove_from_home), onAddOrRemove,
